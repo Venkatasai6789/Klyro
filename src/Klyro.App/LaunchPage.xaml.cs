@@ -9,8 +9,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Klyro.Core.Authentication;
 using Klyro.Core.Configuration;
@@ -22,15 +24,16 @@ namespace Klyro_App;
 
 public sealed partial class LaunchPage : Page
 {
-    private const double MaxProgressBarWidth = 380.0;
     private readonly StartupPipeline _pipeline = new();
     private readonly OnboardingStateStore _onboardingStore = new();
     private readonly KlyroConfiguration _config = LoadConfiguration();
     private readonly SystemBrowserAuthService _browserAuthService = new();
     private readonly IEnvironmentPreflightService _preflightService;
+    private readonly UISettings _uiSettings = new();
     private CancellationTokenSource? _startupCts;
     private CancellationTokenSource? _preflightCts;
-    private double _currentProgressWidth;
+    private double _currentProgressPercent;
+    private double _currentTrackWidth = 420.0;
     private bool _isGoogleAuthInitialized = false;
     private bool _isAuthCompleted = false;
     private bool _isBrowserAuthInProgress = false;
@@ -121,7 +124,64 @@ public sealed partial class LaunchPage : Page
         PageLog("Page_Loaded entered.");
         try
         {
+            ApplyResponsiveLayout(RootGrid.ActualWidth, RootGrid.ActualHeight);
+
             var cmdArgs = Environment.GetCommandLineArgs();
+
+            bool directScreen1 = cmdArgs.Any(a =>
+                a.Equals("--screen1", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--startup", StringComparison.OrdinalIgnoreCase));
+
+            if (directScreen1)
+            {
+                PageLog("Direct Screen 1 (Startup / Loading) requested via CLI arguments.");
+                StartupStateGrid.Visibility = Visibility.Visible;
+                StartupStateGrid.Opacity = 1.0;
+                StartupScreenBg.Opacity = 1.0;
+                KlyroBrandLogo.Opacity = 1.0;
+                GoogleSigninBg.Opacity = 0.0;
+                PreflightScreenBg.Opacity = 0.0;
+                UpdateProgress(48, "Verifying security policy...");
+
+                string? screenshotScreen1Path = null;
+                for (int i = 0; i < cmdArgs.Length; i++)
+                {
+                    if ((cmdArgs[i].Equals("--screenshot-screen1", StringComparison.OrdinalIgnoreCase) ||
+                         cmdArgs[i].Equals("--screenshot", StringComparison.OrdinalIgnoreCase)) && i + 1 < cmdArgs.Length)
+                    {
+                        screenshotScreen1Path = cmdArgs[i + 1];
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(screenshotScreen1Path))
+                {
+                    await Task.Delay(450);
+                    await CaptureScreenshotAsync(screenshotScreen1Path);
+                    MaybeExitAfterScreenshot();
+                }
+                return;
+            }
+
+            bool directScreen7 = cmdArgs.Any(a =>
+                a.Equals("--screen7", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--screen-error", StringComparison.OrdinalIgnoreCase));
+
+            if (directScreen7)
+            {
+                PageLog("Direct Screen 7 (Remote Access Detected) requested via CLI arguments.");
+                StartupStateGrid.Visibility = Visibility.Collapsed;
+                WelcomeStateGrid.Visibility = Visibility.Collapsed;
+                AccountSetupStateGrid.Visibility = Visibility.Collapsed;
+                AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
+                PreflightPrepareStateGrid.Visibility = Visibility.Collapsed;
+                PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
+                StartupScreenBg.Opacity = 0.0;
+                GoogleSigninBg.Opacity = 0.0;
+                KlyroBrandLogo.Opacity = 0.0;
+                PreflightScreenBg.Opacity = 1.0;
+                ShowRemoteAccessErrorScreen("Active remote desktop or remote access session is running on this device.");
+                return;
+            }
 
             bool directScreen5 = cmdArgs.Any(a =>
                 a.Equals("--screen5", StringComparison.OrdinalIgnoreCase) ||
@@ -174,8 +234,9 @@ public sealed partial class LaunchPage : Page
 
                 if (!string.IsNullOrEmpty(screenshotScreen5Path))
                 {
-                    await Task.Delay(400);
+                    await Task.Delay(450);
                     await CaptureScreenshotAsync(screenshotScreen5Path);
+                    MaybeExitAfterScreenshot();
                 }
                 return;
             }
@@ -225,6 +286,46 @@ public sealed partial class LaunchPage : Page
                         GivenName = saved?.GivenName ?? detected?.GivenName,
                         FamilyName = saved?.FamilyName ?? detected?.FamilyName
                     };
+                }
+
+                if (cmdArgs.Any(a => a.Equals("--test-checking-mid", StringComparison.OrdinalIgnoreCase)))
+                {
+                    ResetPreflightCheckingUi();
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Account, Title = "Account", Subtitle = $"{_currentUser.Email} verified", State = PreflightCheckState.Passed });
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Network, Title = "Network", Subtitle = "Campus Wi-Fi", State = PreflightCheckState.Passed });
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Internet, Title = "Internet", Subtitle = "Connected (42ms)", LatencyMs = 42, State = PreflightCheckState.Passed });
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.AssessmentService, Title = "Assessment", Subtitle = "Connecting to portal...", State = PreflightCheckState.Checking });
+                    PreflightProgressBar.Value = 3;
+                    PreflightProgressCounter.Text = "3 of 5";
+
+                    if (!string.IsNullOrEmpty(screenshotScreen6Path))
+                    {
+                        await Task.Delay(450);
+                        await CaptureScreenshotAsync(screenshotScreen6Path);
+                        MaybeExitAfterScreenshot();
+                    }
+                    return;
+                }
+
+                if (cmdArgs.Any(a => a.Equals("--test-checking-fail", StringComparison.OrdinalIgnoreCase)))
+                {
+                    ResetPreflightCheckingUi();
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Account, Title = "Account", Subtitle = $"{_currentUser.Email} verified", State = PreflightCheckState.Passed });
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Network, Title = "Network", Subtitle = "Campus Wi-Fi", State = PreflightCheckState.Passed });
+                    UpdateCardProgressUi(new PreflightItemProgress { Id = PreflightCheckId.Internet, Title = "Internet", Subtitle = "Connection failed", State = PreflightCheckState.Failed, DiagnosticDetails = "Unable to reach the internet. Sign in to the campus Wi-Fi portal and try again." });
+                    PreflightProgressBar.Value = 2;
+                    PreflightProgressCounter.Text = "2 of 5";
+                    ApplyPreflightSummaryState("failed");
+                    PreflightErrorDetails.Text = "Unable to reach the internet. Sign in to the campus Wi-Fi portal and try again.";
+                    PreflightRetryContainer.Visibility = Visibility.Visible;
+
+                    if (!string.IsNullOrEmpty(screenshotScreen6Path))
+                    {
+                        await Task.Delay(450);
+                        await CaptureScreenshotAsync(screenshotScreen6Path);
+                        MaybeExitAfterScreenshot();
+                    }
+                    return;
                 }
 
                 _ = RunPreflightChecksAsync(screenshotScreen6Path);
@@ -307,7 +408,7 @@ public sealed partial class LaunchPage : Page
 
                 if (!string.IsNullOrEmpty(screenshotScreen4Path))
                 {
-                    await Task.Delay(400);
+                    await Task.Delay(450);
                     await CaptureScreenshotAsync(screenshotScreen4Path);
                 }
 
@@ -319,6 +420,7 @@ public sealed partial class LaunchPage : Page
                     await Task.Delay(400);
                     await CaptureScreenshotAsync(screenshotScreen4FallbackPath);
                 }
+                MaybeExitAfterScreenshot();
                 return;
             }
 
@@ -426,6 +528,7 @@ public sealed partial class LaunchPage : Page
                     PageLog("Auto-triggering SystemBrowserSignIn_Click for testing...");
                     SystemBrowserSignIn_Click(this, new RoutedEventArgs());
                 }
+                MaybeExitAfterScreenshot();
                 return;
             }
 
@@ -464,6 +567,7 @@ public sealed partial class LaunchPage : Page
                         await CaptureScreenshotAsync(screenshotWelcomePath);
                     }
                 }
+                MaybeExitAfterScreenshot();
                 return;
             }
 
@@ -592,37 +696,426 @@ public sealed partial class LaunchPage : Page
         }
     }
 
+    private static void MaybeExitAfterScreenshot()
+    {
+        if (Environment.GetCommandLineArgs().Any(a => a.Equals("--exit-after-screenshot", StringComparison.OrdinalIgnoreCase)))
+        {
+            App.ExitCompletely();
+        }
+    }
+
+    private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyResponsiveLayout(e.NewSize.Width, e.NewSize.Height);
+    }
+
+    private void ApplyResponsiveLayout(double width, double height)
+    {
+        if (width <= 0 || height <= 0) return;
+
+        bool isNarrow = width < 820;
+        double leftStar;
+        double rightStar;
+        double displayHeadline;
+        double wordmarkSize;
+        double bodySize;
+        double ctaFontSize;
+        double contentWidth;
+        double ctaHeight;
+        double tileSize;
+        double iconSize;
+        double padH;
+        double padTop;
+        double padBottom;
+        double logoSize;
+
+        if (isNarrow)
+        {
+            leftStar = 0;
+            rightStar = 1;
+            displayHeadline = 28;
+            wordmarkSize = 36;
+            bodySize = 13;
+            ctaFontSize = 14;
+            contentWidth = Math.Clamp(width - 48, 280, 380);
+            ctaHeight = 42;
+            tileSize = 40;
+            iconSize = 24;
+            padH = 24;
+            padTop = 44;
+            padBottom = 24;
+            logoSize = 0;
+        }
+        else if (width <= 1120 || height <= 680)
+        {
+            // Compact (11-13" HD / 150% DPI)
+            leftStar = 0.42;
+            rightStar = 0.58;
+            displayHeadline = 30;
+            wordmarkSize = 38;
+            bodySize = 13;
+            ctaFontSize = 14;
+            contentWidth = Math.Clamp((width * rightStar) - 56, 320, 376);
+            ctaHeight = 44;
+            tileSize = 42;
+            iconSize = 25;
+            padH = 28;
+            padTop = 44;
+            padBottom = 24;
+            logoSize = Math.Clamp(Math.Min(width * leftStar, height) * 0.46, 150, 200);
+        }
+        else if (width <= 1380 || height <= 820)
+        {
+            // Standard (14" FHD @ 125-150%)
+            leftStar = 0.46;
+            rightStar = 0.54;
+            displayHeadline = 32;
+            wordmarkSize = 42;
+            bodySize = 14;
+            ctaFontSize = 14.5;
+            contentWidth = Math.Clamp((width * rightStar) - 64, 360, 412);
+            ctaHeight = 46;
+            tileSize = 44;
+            iconSize = 26;
+            padH = 36;
+            padTop = 48;
+            padBottom = 30;
+            logoSize = 235;
+        }
+        else if (width <= 1680 || height <= 980)
+        {
+            // Comfortable (15.6-16" FHD/WUXGA)
+            leftStar = 0.48;
+            rightStar = 0.52;
+            displayHeadline = 38;
+            wordmarkSize = 46;
+            bodySize = 14.5;
+            ctaFontSize = 15;
+            contentWidth = 420;
+            ctaHeight = 48;
+            tileSize = 46;
+            iconSize = 28;
+            padH = 40;
+            padTop = 54;
+            padBottom = 36;
+            logoSize = 270;
+        }
+        else
+        {
+            // Expanded (16-17" QHD/4K)
+            leftStar = 0.50;
+            rightStar = 0.50;
+            displayHeadline = 42;
+            wordmarkSize = 50;
+            bodySize = 15;
+            ctaFontSize = 15.5;
+            contentWidth = 448;
+            ctaHeight = 50;
+            tileSize = 50;
+            iconSize = 30;
+            padH = 48;
+            padTop = 60;
+            padBottom = 40;
+            logoSize = 305;
+        }
+
+        LeftArtColumn.Width = isNarrow ? new GridLength(0) : new GridLength(leftStar, GridUnitType.Star);
+        RightContentColumn.Width = new GridLength(rightStar, GridUnitType.Star);
+        LeftHeroPanel.Visibility = isNarrow ? Visibility.Collapsed : Visibility.Visible;
+        if (!isNarrow && logoSize > 0)
+        {
+            KlyroBrandLogo.Width = logoSize;
+            KlyroBrandLogo.Height = logoSize;
+        }
+
+        // Apply responsive content panel widths & padding
+        StackPanel[] panels =
+        {
+            StartupContentPanel, WelcomeContentPanel, AccountSetupContentPanel,
+            AccountConnectedContentPanel, PreflightPrepareContentPanel,
+            PreflightCheckingContentPanel, RemoteAccessContentPanel
+        };
+        foreach (var panel in panels)
+        {
+            panel.Width = contentWidth;
+        }
+
+        var framePadding = new Thickness(padH, padTop, padH, padBottom);
+        Grid[] frameGrids =
+        {
+            StartupFramePadding, WelcomeFramePadding, AccountSetupFramePadding,
+            AccountConnectedFramePadding, PreflightPrepareFramePadding,
+            PreflightCheckingFramePadding, RemoteAccessFramePadding
+        };
+        foreach (var fg in frameGrids)
+        {
+            fg.Padding = framePadding;
+        }
+
+        // Dynamic Typography Scale
+        StartupWordmarkText.FontSize = wordmarkSize;
+        WelcomeWordmarkText.FontSize = wordmarkSize;
+        WelcomeWordmarkText.LineHeight = wordmarkSize + 6;
+        WelcomeHeadlinePrefix.FontSize = displayHeadline;
+        WelcomeHeadlinePrefix.LineHeight = displayHeadline + 6;
+        AccountSetupTitleText.FontSize = displayHeadline;
+        AccountSetupTitleText.LineHeight = displayHeadline + 6;
+        AccountConnectedTitleText.FontSize = displayHeadline;
+        AccountConnectedTitleText.LineHeight = displayHeadline + 6;
+        PreflightPrepareTitleText.FontSize = displayHeadline;
+        PreflightPrepareTitleText.LineHeight = displayHeadline + 6;
+        PreflightCheckingTitleText.FontSize = Math.Max(26, displayHeadline - 2);
+        PreflightCheckingTitleText.LineHeight = Math.Max(32, displayHeadline + 4);
+        RemoteAccessTitleText.FontSize = Math.Max(26, displayHeadline - 2);
+        RemoteAccessTitleText.LineHeight = Math.Max(32, displayHeadline + 4);
+
+        TextBlock[] bodyBlocks =
+        {
+            StartupBodyText, WelcomeBodyText, AccountSetupBodyText,
+            AccountConnectedBodyText, PreflightPrepareBodyText, PreflightCheckingBodyText
+        };
+        foreach (var tb in bodyBlocks)
+        {
+            tb.FontSize = bodySize;
+            tb.LineHeight = Math.Round(bodySize * 1.5);
+        }
+
+        // Pill CTA Buttons & Radius Scaling
+        var pillRadius = new CornerRadius(ctaHeight / 2.0);
+        Button[] primaryPills =
+        {
+            GetStartedButton, GoogleSignInButton, SystemBrowserSignInButton,
+            ContinueButton, StartCheckButton
+        };
+        foreach (var btn in primaryPills)
+        {
+            btn.Height = ctaHeight;
+            btn.CornerRadius = pillRadius;
+        }
+
+        TextBlock[] ctaLabels = { GetStartedLabel, GoogleButtonText, ContinueLabel, StartCheckLabel };
+        foreach (var lbl in ctaLabels)
+        {
+            lbl.FontSize = ctaFontSize;
+        }
+        SystemBrowserLabel.FontSize = Math.Max(13, ctaFontSize - 0.5);
+
+        // 3D Icon Tiles & Images
+        Border[] iconTiles =
+        {
+            SIconBorder1, SIconBorder2, SIconBorder3,
+            WIconBorder1, WIconBorder2, WIconBorder3,
+            CapIconBorder1, CapIconBorder2, CapIconBorder3, CapIconBorder4, CapIconBorder5
+        };
+        foreach (var tile in iconTiles)
+        {
+            tile.Width = tileSize;
+            tile.Height = tileSize;
+        }
+
+        Image[] iconImages =
+        {
+            SIconImg1, SIconImg2, SIconImg3,
+            WIconImg1, WIconImg2, WIconImg3,
+            CapIconImg1, CapIconImg2, CapIconImg3, CapIconImg4, CapIconImg5
+        };
+        foreach (var img in iconImages)
+        {
+            img.Width = iconSize;
+            img.Height = iconSize;
+        }
+
+        // Adaptive Modals
+        InvigilatorModalCard.Width = Math.Min(400, Math.Max(300, width - 32));
+        FallbackModalCard.MaxWidth = Math.Min(420, Math.Max(300, width - 32));
+
+        _currentTrackWidth = contentWidth;
+        UpdateProgressBarVisual(contentWidth);
+        PageLog($"Responsive layout applied: viewport={width:F0}x{height:F0}, narrow={isNarrow}, split={leftStar:F2}/{rightStar:F2}, contentWidth={contentWidth:F0}");
+    }
+
+    private void UpdateProgressBarVisual(double? explicitTrackWidth = null)
+    {
+        double trackWidth = ProgressBarTrack.ActualWidth > 10
+            ? ProgressBarTrack.ActualWidth
+            : (explicitTrackWidth ?? _currentTrackWidth);
+        ProgressBarFill.Width = Math.Clamp((_currentProgressPercent / 100.0) * trackWidth, 0, trackWidth);
+    }
+
+    private bool AnimationsAllowed => _uiSettings.AnimationsEnabled;
+
+    private async Task AnimateStateTransitionAsync(
+        UIElement? fromPanel,
+        UIElement toPanel,
+        UIElement? fromBg = null,
+        UIElement? toBg = null,
+        UIElement? fadeOutExtra = null)
+    {
+        toPanel.Visibility = Visibility.Visible;
+
+        if (!AnimationsAllowed)
+        {
+            if (fromPanel != null)
+            {
+                fromPanel.Opacity = 0.0;
+                fromPanel.Visibility = Visibility.Collapsed;
+            }
+            if (fromBg != null) fromBg.Opacity = 0.0;
+            if (fadeOutExtra != null) fadeOutExtra.Opacity = 0.0;
+            if (toBg != null) toBg.Opacity = 1.0;
+            toPanel.Opacity = 1.0;
+            toPanel.Translation = new System.Numerics.Vector3(0, 0, 0);
+            return;
+        }
+
+        var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var sb = new Storyboard();
+        var duration = new Duration(TimeSpan.FromMilliseconds(220));
+
+        if (fromPanel != null && fromPanel.Visibility == Visibility.Visible)
+        {
+            var fadeOut = new DoubleAnimation
+            {
+                To = 0.0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(160)),
+                EasingFunction = easeOut
+            };
+            Storyboard.SetTarget(fadeOut, fromPanel);
+            Storyboard.SetTargetProperty(fadeOut, "Opacity");
+            sb.Children.Add(fadeOut);
+        }
+
+        if (fromBg != null)
+        {
+            var bgOut = new DoubleAnimation { To = 0.0, Duration = duration, EasingFunction = easeOut };
+            Storyboard.SetTarget(bgOut, fromBg);
+            Storyboard.SetTargetProperty(bgOut, "Opacity");
+            sb.Children.Add(bgOut);
+        }
+
+        if (fadeOutExtra != null)
+        {
+            var extraOut = new DoubleAnimation { To = 0.0, Duration = duration, EasingFunction = easeOut };
+            Storyboard.SetTarget(extraOut, fadeOutExtra);
+            Storyboard.SetTargetProperty(extraOut, "Opacity");
+            sb.Children.Add(extraOut);
+        }
+
+        if (toBg != null)
+        {
+            var bgIn = new DoubleAnimation { To = 1.0, Duration = duration, EasingFunction = easeOut };
+            Storyboard.SetTarget(bgIn, toBg);
+            Storyboard.SetTargetProperty(bgIn, "Opacity");
+            sb.Children.Add(bgIn);
+        }
+
+        toPanel.Opacity = 0.0;
+        if (toPanel.RenderTransform is not TranslateTransform tt)
+        {
+            tt = new TranslateTransform();
+            toPanel.RenderTransform = tt;
+        }
+        tt.Y = 8;
+
+        var panelIn = new DoubleAnimation { From = 0.0, To = 1.0, Duration = duration, EasingFunction = easeOut };
+        Storyboard.SetTarget(panelIn, toPanel);
+        Storyboard.SetTargetProperty(panelIn, "Opacity");
+        sb.Children.Add(panelIn);
+
+        var slideIn = new DoubleAnimation { From = 8.0, To = 0.0, Duration = duration, EasingFunction = easeOut };
+        Storyboard.SetTarget(slideIn, tt);
+        Storyboard.SetTargetProperty(slideIn, "Y");
+        sb.Children.Add(slideIn);
+
+        var tcs = new TaskCompletionSource<bool>();
+        sb.Completed += (s, e) => tcs.TrySetResult(true);
+        sb.Begin();
+        await tcs.Task;
+
+        if (fromPanel != null)
+        {
+            fromPanel.Visibility = Visibility.Collapsed;
+            fromPanel.Opacity = 0.0;
+        }
+        if (fromBg != null) fromBg.Opacity = 0.0;
+        if (fadeOutExtra != null) fadeOutExtra.Opacity = 0.0;
+        if (toBg != null) toBg.Opacity = 1.0;
+        toPanel.Opacity = 1.0;
+        tt.Y = 0;
+    }
+
+    private void SetOverlayHeaderMode(bool isPortal, string title, string subtitle)
+    {
+        OverlayLockIcon.Visibility = isPortal ? Visibility.Collapsed : Visibility.Visible;
+        OverlayGlobeIcon.Visibility = isPortal ? Visibility.Visible : Visibility.Collapsed;
+        OverlayHeaderTitle.Text = title;
+        OverlayHeaderSubtitle.Text = subtitle.TrimStart('·', '•', ' ');
+    }
+
+    private void SetGoogleSignInButtonVisualState(string mode)
+    {
+        switch (mode)
+        {
+            case "loading":
+                GoogleSignInButton.IsEnabled = false;
+                GoogleButtonText.Text = "Connecting to Google...";
+                GoogleGLogo.Visibility = Visibility.Collapsed;
+                GoogleCheckIcon.Visibility = Visibility.Collapsed;
+                GoogleAuthProgressRing.Visibility = Visibility.Visible;
+                GoogleAuthProgressRing.IsActive = true;
+                break;
+
+            case "success":
+                GoogleSignInButton.IsEnabled = false;
+                GoogleButtonText.Text = "Google Account Connected";
+                GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245));
+                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70));
+                GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
+                GoogleAuthProgressRing.IsActive = false;
+                GoogleGLogo.Visibility = Visibility.Collapsed;
+                GoogleCheckIcon.Visibility = Visibility.Visible;
+                break;
+
+            case "invigilator":
+                GoogleSignInButton.IsEnabled = false;
+                GoogleButtonText.Text = "Invigilator Authorized";
+                GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245));
+                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70));
+                GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
+                GoogleAuthProgressRing.IsActive = false;
+                GoogleGLogo.Visibility = Visibility.Collapsed;
+                GoogleCheckIcon.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                GoogleSignInButton.IsEnabled = true;
+                GoogleButtonText.Text = "Continue with Google";
+                GoogleSignInButton.Background = new SolidColorBrush(Colors.White);
+                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 226, 232, 240));
+                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 15, 23, 42));
+                GoogleGLogo.Visibility = Visibility.Visible;
+                GoogleCheckIcon.Visibility = Visibility.Collapsed;
+                GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
+                GoogleAuthProgressRing.IsActive = false;
+                break;
+        }
+    }
+
     private async Task TransitionToWelcomeAsync(string? screenshotWelcomePath)
     {
         PageLog("Transitioning from Screen 1 to Screen 2 (Welcome)...");
         try
         {
-            // 1. Smooth fade out of StartupStateGrid over ~200ms
-            int steps = 10;
-            for (int i = steps - 1; i >= 0; i--)
-            {
-                StartupStateGrid.Opacity = i / (double)steps;
-                await Task.Delay(20);
-            }
-
-            StartupStateGrid.Visibility = Visibility.Collapsed;
-            WelcomeStateGrid.Visibility = Visibility.Visible;
-            WelcomeStateGrid.Opacity = 0.0;
-
-            // 2. Smooth fade in and settle of WelcomeStateGrid over ~250ms
-            for (int i = 1; i <= steps; i++)
-            {
-                WelcomeStateGrid.Opacity = i / (double)steps;
-                await Task.Delay(25);
-            }
-            WelcomeStateGrid.Opacity = 1.0;
-
+            await AnimateStateTransitionAsync(StartupStateGrid, WelcomeStateGrid);
             PageLog("Welcome screen transition complete. Waiting for user interaction.");
 
             if (!string.IsNullOrEmpty(screenshotWelcomePath))
             {
                 await Task.Delay(300);
                 await CaptureScreenshotAsync(screenshotWelcomePath);
+                MaybeExitAfterScreenshot();
             }
         }
         catch (Exception ex)
@@ -673,46 +1166,14 @@ public sealed partial class LaunchPage : Page
         try
         {
             UpdatePreflightCandidatePill(_currentUser);
-
-            // Prepare Screen 05 elements
-            PreflightPrepareStateGrid.Visibility = Visibility.Visible;
-            PreflightPrepareStateGrid.Opacity = 0.0;
-            PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, 12, 0);
-
-            // Smooth cross-fade:
-            // Left artwork: StartupScreenBg & KlyroBrandLogo fade out -> PreflightScreenBg fades in
-            // Right content: StartupStateGrid fades out -> PreflightPrepareStateGrid fades in
-            const int steps = 12;
-            for (int i = 1; i <= steps; i++)
-            {
-                double progress = i / (double)steps;
-
-                StartupStateGrid.Opacity = 1.0 - progress;
-                StartupScreenBg.Opacity = 1.0 - progress;
-                KlyroBrandLogo.Opacity = 1.0 - progress;
-
-                PreflightScreenBg.Opacity = progress;
-                PreflightPrepareStateGrid.Opacity = progress;
-                PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, (float)(12 * (1.0 - progress)), 0);
-
-                await Task.Delay(25);
-            }
-
-            StartupStateGrid.Visibility = Visibility.Collapsed;
-            StartupStateGrid.Opacity = 0.0;
-            StartupScreenBg.Opacity = 0.0;
-            KlyroBrandLogo.Opacity = 0.0;
-
-            PreflightScreenBg.Opacity = 1.0;
-            PreflightPrepareStateGrid.Opacity = 1.0;
-            PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, 0, 0);
-
+            await AnimateStateTransitionAsync(StartupStateGrid, PreflightPrepareStateGrid, StartupScreenBg, PreflightScreenBg, KlyroBrandLogo);
             PageLog("Screen 05 (Prepare Environment) transition complete for returning candidate.");
 
             if (!string.IsNullOrEmpty(screenshotPath))
             {
                 await Task.Delay(300);
                 await CaptureScreenshotAsync(screenshotPath);
+                MaybeExitAfterScreenshot();
             }
         }
         catch (Exception ex)
@@ -733,12 +1194,11 @@ public sealed partial class LaunchPage : Page
         try
         {
             StatusTextBlock.Text = status;
-            double targetWidth = Math.Clamp((percentage / 100.0) * MaxProgressBarWidth, 0, MaxProgressBarWidth);
-
-            if (targetWidth > _currentProgressWidth)
+            double clamped = Math.Clamp(percentage, 0, 100);
+            if (clamped >= _currentProgressPercent || clamped == 0)
             {
-                _currentProgressWidth = targetWidth;
-                ProgressBarFill.Width = _currentProgressWidth;
+                _currentProgressPercent = clamped;
+                UpdateProgressBarVisual();
             }
         }
         catch (Exception ex)
@@ -750,7 +1210,7 @@ public sealed partial class LaunchPage : Page
     private async void Retry_Click(object sender, RoutedEventArgs e)
     {
         StartupErrorCard.Visibility = Visibility.Collapsed;
-        _currentProgressWidth = 0;
+        _currentProgressPercent = 0;
         ProgressBarFill.Width = 0;
         await StartStartupPipelineAsync();
     }
@@ -763,7 +1223,8 @@ public sealed partial class LaunchPage : Page
     private void Maximize_Click(object sender, RoutedEventArgs e)
     {
         var isMax = MainWindow.CurrentInstance?.ToggleMaximizeRestoreWindow() ?? false;
-        MaximizeIcon.Glyph = isMax ? "\uE923" : "\uE922";
+        MaximizeGlyphPath.Visibility = isMax ? Visibility.Collapsed : Visibility.Visible;
+        RestoreGlyphPath.Visibility = isMax ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)
@@ -773,14 +1234,12 @@ public sealed partial class LaunchPage : Page
 
     private void CloseButton_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        CloseButton.Background = new SolidColorBrush(Color.FromArgb(255, 220, 38, 38)); // Danger Red
-        CloseIcon.Foreground = new SolidColorBrush(Colors.White);
+        CloseIconPath.Stroke = new SolidColorBrush(Colors.White);
     }
 
     private void CloseButton_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        CloseButton.Background = new SolidColorBrush(Colors.Transparent);
-        CloseIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)); // Slate-400
+        CloseIconPath.Stroke = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -809,21 +1268,21 @@ public sealed partial class LaunchPage : Page
     {
         if (ReferenceEquals(sender, WCard1))
         {
-            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             WIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            WText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
         else if (ReferenceEquals(sender, WCard2))
         {
-            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             WIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            WText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
         else if (ReferenceEquals(sender, WCard3))
         {
-            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             WIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            WText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
     }
 
@@ -831,50 +1290,22 @@ public sealed partial class LaunchPage : Page
     {
         if (ReferenceEquals(sender, WCard1))
         {
-            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
-            WIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 44, 72));
+            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
+            WIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             WText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
         else if (ReferenceEquals(sender, WCard2))
         {
-            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
-            WIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 44, 72));
+            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
+            WIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             WText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
         else if (ReferenceEquals(sender, WCard3))
         {
-            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
-            WIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 44, 72));
+            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
+            WIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             WText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
-    }
-
-    private void GetStarted_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        GetStartedButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        GetStartedButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-        ArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        ArrowBadge.Margin = new Thickness(0, 0, -3, 0);
-    }
-
-    private void GetStarted_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        GetStartedButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        GetStartedButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        ArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        ArrowBadge.Margin = new Thickness(0);
-    }
-
-    private void GetStarted_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        GetStartedButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 82, 204));
-        GetStartedButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 64, 175));
-    }
-
-    private void GetStarted_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        GetStartedButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        GetStartedButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
     }
 
     private async void GetStarted_Click(object sender, RoutedEventArgs e)
@@ -896,38 +1327,7 @@ public sealed partial class LaunchPage : Page
     {
         PageLog($"TransitionWelcomeToAccountConnectedAsync for {user.Email}...");
         SetConnectedUser(user);
-
-        const int steps = 10;
-        for (int i = 1; i <= steps; i++)
-        {
-            double progress = i / (double)steps;
-
-            if (i <= 5)
-            {
-                WelcomeStateGrid.Opacity = 1.0 - (progress * 2.0);
-            }
-
-            StartupScreenBg.Opacity = 1.0 - progress;
-            KlyroBrandLogo.Opacity = 1.0 - progress;
-            GoogleSigninBg.Opacity = progress;
-
-            await Task.Delay(30);
-        }
-
-        WelcomeStateGrid.Visibility = Visibility.Collapsed;
-        AccountConnectedStateGrid.Visibility = Visibility.Visible;
-        AccountConnectedStateGrid.Opacity = 0.0;
-        AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, 12, 0);
-
-        for (int i = 1; i <= steps; i++)
-        {
-            double progress = i / (double)steps;
-            AccountConnectedStateGrid.Opacity = progress;
-            AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, (float)(12 * (1.0 - progress)), 0);
-            await Task.Delay(25);
-        }
-        AccountConnectedStateGrid.Opacity = 1.0;
-        AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, 0, 0);
+        await AnimateStateTransitionAsync(WelcomeStateGrid, AccountConnectedStateGrid, StartupScreenBg, GoogleSigninBg, KlyroBrandLogo);
     }
 
     private async Task TransitionToAccountSetupAsync(string? screenshotScreen3Path)
@@ -935,45 +1335,14 @@ public sealed partial class LaunchPage : Page
         PageLog("Transitioning from Screen 2 to Screen 3 (Account Setup)...");
         try
         {
-            // 1. Smooth crossfade of left panel from StartUp_Screen_Bg to Google_Signin_Screen.png (500ms)
-            //    and fade out WelcomeStateGrid (200ms)
-            int steps = 10;
-            for (int i = 1; i <= steps; i++)
-            {
-                double progress = i / (double)steps;
-
-                // WelcomeStateGrid fades out over the first half
-                if (i <= 5)
-                {
-                    WelcomeStateGrid.Opacity = 1.0 - (progress * 2.0);
-                }
-
-                // Left artwork crossfades smoothly
-                StartupScreenBg.Opacity = 1.0 - progress;
-                KlyroBrandLogo.Opacity = 1.0 - progress;
-                GoogleSigninBg.Opacity = progress;
-
-                await Task.Delay(30);
-            }
-
-            WelcomeStateGrid.Visibility = Visibility.Collapsed;
-            AccountSetupStateGrid.Visibility = Visibility.Visible;
-            AccountSetupStateGrid.Opacity = 0.0;
-
-            // 2. Smooth fade in of Screen 3 content
-            for (int i = 1; i <= steps; i++)
-            {
-                AccountSetupStateGrid.Opacity = i / (double)steps;
-                await Task.Delay(25);
-            }
-            AccountSetupStateGrid.Opacity = 1.0;
-
+            await AnimateStateTransitionAsync(WelcomeStateGrid, AccountSetupStateGrid, StartupScreenBg, GoogleSigninBg, KlyroBrandLogo);
             PageLog("Screen 3 (Account Setup) transition complete.");
 
             if (!string.IsNullOrEmpty(screenshotScreen3Path))
             {
                 await Task.Delay(300);
                 await CaptureScreenshotAsync(screenshotScreen3Path);
+                MaybeExitAfterScreenshot();
             }
         }
         catch (Exception ex)
@@ -985,64 +1354,6 @@ public sealed partial class LaunchPage : Page
             GoogleSigninBg.Opacity = 1.0;
             AccountSetupStateGrid.Visibility = Visibility.Visible;
             AccountSetupStateGrid.Opacity = 1.0;
-        }
-    }
-
-    private void GoogleSignIn_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (GoogleSignInButton.IsEnabled)
-        {
-            GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)); // Slate-50
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // Sky-400 accent glow
-            GoogleArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 219, 234, 254)); // #DBEAFE
-            GoogleArrowBadge.Margin = new Thickness(0, 0, -3, 0); // Kinetic glide
-        }
-    }
-
-    private void GoogleSignIn_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (GoogleSignInButton.IsEnabled)
-        {
-            GoogleSignInButton.Background = new SolidColorBrush(Colors.White);
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 226, 232, 240)); // Slate-200
-            GoogleArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 239, 246, 255)); // #EFF6FF
-            GoogleArrowBadge.Margin = new Thickness(0);
-        }
-    }
-
-    private void GoogleSignIn_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (GoogleSignInButton.IsEnabled)
-        {
-            GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249)); // Slate-100
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        }
-    }
-
-    private void GoogleSignIn_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (GoogleSignInButton.IsEnabled)
-        {
-            GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-        }
-    }
-
-    private void SystemBrowserSignIn_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (SystemBrowserSignInButton.IsEnabled)
-        {
-            SystemBrowserSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 24, 34, 58)); // Dark blue-gray hover
-            SystemBrowserSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // Sky-400 accent
-        }
-    }
-
-    private void SystemBrowserSignIn_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (SystemBrowserSignInButton.IsEnabled)
-        {
-            SystemBrowserSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46)); // Base #131B2E
-            SystemBrowserSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)); // Base #253554
         }
     }
 
@@ -1063,12 +1374,7 @@ public sealed partial class LaunchPage : Page
         }
 
         // Set button to loading state
-        GoogleSignInButton.IsEnabled = false;
-        GoogleButtonText.Text = "Connecting to Google...";
-        GoogleArrowBadge.Visibility = Visibility.Collapsed;
-        GoogleArrowIcon.Visibility = Visibility.Collapsed;
-        GoogleAuthProgressRing.Visibility = Visibility.Visible;
-        GoogleAuthProgressRing.IsActive = true;
+        SetGoogleSignInButtonVisualState("loading");
 
         try
         {
@@ -1176,9 +1482,7 @@ public sealed partial class LaunchPage : Page
             }
 
             // Restore default header
-            OverlayHeaderIcon.Glyph = "\uE72E";
-            OverlayHeaderTitle.Text = "Sign in with Google";
-            OverlayHeaderSubtitle.Text = "• accounts.google.com";
+            SetOverlayHeaderMode(false, "Sign in with Google", "· accounts.google.com");
 
             // Show authentication overlay
             GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
@@ -1411,9 +1715,7 @@ public sealed partial class LaunchPage : Page
     {
         GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
         GoogleWebViewLoading.Visibility = Visibility.Visible;
-        OverlayHeaderIcon.Glyph = "\uE72E";
-        OverlayHeaderTitle.Text = "Sign in with Google";
-        OverlayHeaderSubtitle.Text = "• accounts.google.com";
+        SetOverlayHeaderMode(false, "Sign in with Google", "· accounts.google.com");
         GoogleAuthWebView.CoreWebView2?.Navigate("https://accounts.google.com/ServiceLogin");
     }
 
@@ -1435,9 +1737,7 @@ public sealed partial class LaunchPage : Page
         GoogleAuthOverlay.Opacity = 1.0;
         GoogleWebViewLoading.Visibility = Visibility.Visible;
 
-        OverlayHeaderIcon.Glyph = "\uE774"; // Globe icon
-        OverlayHeaderTitle.Text = "Campus Wi-Fi Portal";
-        OverlayHeaderSubtitle.Text = $"• {_config.Network.PortalUrl}";
+        SetOverlayHeaderMode(true, "Campus Wi-Fi Portal", $"· {_config.Network.PortalUrl}");
 
         if (!_isGoogleAuthInitialized)
         {
@@ -1457,7 +1757,9 @@ public sealed partial class LaunchPage : Page
     {
         InvigilatorPinBox.Password = string.Empty;
         InvigilatorPinError.Visibility = Visibility.Collapsed;
+        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
         InvigilatorBypassModal.Visibility = Visibility.Visible;
+        DispatcherQueue.TryEnqueue(() => InvigilatorPinBox.Focus(FocusState.Programmatic));
     }
 
     private void CancelInvigilatorPin_Click(object sender, RoutedEventArgs e)
@@ -1465,11 +1767,60 @@ public sealed partial class LaunchPage : Page
         InvigilatorBypassModal.Visibility = Visibility.Collapsed;
     }
 
+    private void InvigilatorBypassModal_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        InvigilatorBypassModal.Visibility = Visibility.Collapsed;
+    }
+
+    private void DialogContent_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void InvigilatorBypassModal_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            InvigilatorBypassModal.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+    }
+
+    private void InvigilatorPinBorder_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        InvigilatorPinBox.Focus(FocusState.Programmatic);
+        e.Handled = true;
+    }
+
+    private void InvigilatorPinBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+    }
+
+    private void InvigilatorPinBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+    }
+
+    private void InvigilatorPinBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (InvigilatorPinError.Visibility == Visibility.Visible)
+        {
+            InvigilatorPinError.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private void InvigilatorPinBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
             VerifyInvigilatorPin();
+            e.Handled = true;
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            InvigilatorBypassModal.Visibility = Visibility.Collapsed;
+            e.Handled = true;
         }
     }
 
@@ -1499,13 +1850,7 @@ public sealed partial class LaunchPage : Page
             GoogleAuthOverlay.Visibility = Visibility.Collapsed;
 
             // Update button to authorized state
-            GoogleButtonText.Text = "Invigilator Authorized ✓";
-            GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245));
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-            GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70));
-            GoogleArrowIcon.Visibility = Visibility.Visible;
-            GoogleArrowIcon.Glyph = "\uE73E";
-            GoogleArrowIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            SetGoogleSignInButtonVisualState("invigilator");
 
             _onboardingStore.MarkCompleted("Invigilator Authorized Offline Session", null);
 
@@ -1621,12 +1966,7 @@ public sealed partial class LaunchPage : Page
             PageLog($"Google authentication extraction failed: email is invalid ('{user.Email}'). Aborting transition.");
             _isAuthCompleted = false;
             _isBrowserAuthInProgress = false;
-            GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
-            GoogleAuthProgressRing.IsActive = false;
-            GoogleSignInButton.IsEnabled = true;
-            GoogleButtonText.Text = "Continue with Google";
-            GoogleArrowIcon.Visibility = Visibility.Visible;
-            GoogleArrowIcon.Glyph = "\uE72A";
+            SetGoogleSignInButtonVisualState("default");
 
             GoogleAuthOverlay.Visibility = Visibility.Collapsed;
             BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
@@ -1650,15 +1990,7 @@ public sealed partial class LaunchPage : Page
         GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
 
         // Update button to success state briefly
-        GoogleButtonText.Text = "Google Account Connected ✓";
-        GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245)); // Emerald-50
-        GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)); // Emerald-500
-        GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70)); // Emerald-800
-        GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
-        GoogleAuthProgressRing.IsActive = false;
-        GoogleArrowIcon.Visibility = Visibility.Visible;
-        GoogleArrowIcon.Glyph = "\uE73E"; // Checkmark icon
-        GoogleArrowIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+        SetGoogleSignInButtonVisualState("success");
 
         await Task.Delay(250);
 
@@ -1956,32 +2288,7 @@ public sealed partial class LaunchPage : Page
         GoogleAuthOverlay.Visibility = Visibility.Collapsed;
         BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
 
-        // Smooth cross-fade from Screen 3 to Screen 4
-        int steps = 10;
-        if (AccountSetupStateGrid.Visibility == Visibility.Visible && AccountSetupStateGrid.Opacity > 0.0)
-        {
-            for (int i = steps - 1; i >= 0; i--)
-            {
-                AccountSetupStateGrid.Opacity = i / (double)steps;
-                await Task.Delay(20);
-            }
-            AccountSetupStateGrid.Visibility = Visibility.Collapsed;
-        }
-
-        AccountConnectedStateGrid.Visibility = Visibility.Visible;
-        AccountConnectedStateGrid.Opacity = 0.0;
-        AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, 12, 0);
-
-        for (int i = 1; i <= steps; i++)
-        {
-            double progress = i / (double)steps;
-            AccountConnectedStateGrid.Opacity = progress;
-            AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, (float)(12 * (1.0 - progress)), 0);
-            await Task.Delay(25);
-        }
-        AccountConnectedStateGrid.Opacity = 1.0;
-        AccountConnectedStateGrid.Translation = new System.Numerics.Vector3(0, 0, 0);
-
+        await AnimateStateTransitionAsync(AccountSetupStateGrid, AccountConnectedStateGrid);
         PageLog("Screen 4 (Account Connected) transition complete.");
     }
 
@@ -1994,39 +2301,8 @@ public sealed partial class LaunchPage : Page
     private async Task TransitionToPreflightPrepareAsync()
     {
         PageLog("Starting transition from Screen 4 to Screen 5 (Prepare Environment)...");
-
-        // Update candidate identity pill
         UpdatePreflightCandidatePill(_currentUser);
-
-        // Prepare Screen 5 elements
-        PreflightPrepareStateGrid.Visibility = Visibility.Visible;
-        PreflightPrepareStateGrid.Opacity = 0.0;
-        PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, 12, 0);
-
-        // Cross-fade left backgrounds: GoogleSigninBg -> PreflightScreenBg
-        // Cross-fade right states: AccountConnectedStateGrid -> PreflightPrepareStateGrid
-        const int steps = 12;
-        for (int i = 1; i <= steps; i++)
-        {
-            double progress = i / (double)steps;
-            AccountConnectedStateGrid.Opacity = 1.0 - progress;
-            GoogleSigninBg.Opacity = 1.0 - progress;
-
-            PreflightScreenBg.Opacity = progress;
-            PreflightPrepareStateGrid.Opacity = progress;
-            PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, (float)(12 * (1.0 - progress)), 0);
-
-            await Task.Delay(25);
-        }
-
-        AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
-        AccountConnectedStateGrid.Opacity = 0.0;
-        GoogleSigninBg.Opacity = 0.0;
-
-        PreflightScreenBg.Opacity = 1.0;
-        PreflightPrepareStateGrid.Opacity = 1.0;
-        PreflightPrepareStateGrid.Translation = new System.Numerics.Vector3(0, 0, 0);
-
+        await AnimateStateTransitionAsync(AccountConnectedStateGrid, PreflightPrepareStateGrid, GoogleSigninBg, PreflightScreenBg);
         PageLog("Screen 5 (Prepare Environment) transition complete.");
     }
 
@@ -2036,65 +2312,118 @@ public sealed partial class LaunchPage : Page
         _ = TransitionToPreflightCheckingAsync();
     }
 
-    private void StartCheckButton_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        StartCheckButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        StartCheckButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-        StartCheckArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        StartCheckArrowBadge.Margin = new Thickness(0, 0, -3, 0);
-    }
-
-    private void StartCheckButton_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        StartCheckButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        StartCheckButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        StartCheckArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        StartCheckArrowBadge.Margin = new Thickness(0);
-    }
-
-    private void StartCheckButton_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        StartCheckButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 82, 204));
-        StartCheckButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 64, 175));
-    }
-
-    private void StartCheckButton_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        StartCheckButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        StartCheckButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-    }
-
     private async Task TransitionToPreflightCheckingAsync()
     {
         PageLog("Starting transition from Screen 5 to Screen 6 (Checking Environment)...");
 
-        PreflightCheckingStateGrid.Visibility = Visibility.Visible;
-        PreflightCheckingStateGrid.Opacity = 0.0;
-        PreflightCheckingStateGrid.Translation = new System.Numerics.Vector3(0, 12, 0);
-
         // Reset check cards to initial waiting state
         ResetPreflightCheckingUi();
-
-        const int steps = 10;
-        for (int i = 1; i <= steps; i++)
-        {
-            double progress = i / (double)steps;
-            PreflightPrepareStateGrid.Opacity = 1.0 - progress;
-
-            PreflightCheckingStateGrid.Opacity = progress;
-            PreflightCheckingStateGrid.Translation = new System.Numerics.Vector3(0, (float)(12 * (1.0 - progress)), 0);
-
-            await Task.Delay(25);
-        }
-
-        PreflightPrepareStateGrid.Visibility = Visibility.Collapsed;
-        PreflightPrepareStateGrid.Opacity = 0.0;
-
-        PreflightCheckingStateGrid.Opacity = 1.0;
-        PreflightCheckingStateGrid.Translation = new System.Numerics.Vector3(0, 0, 0);
+        await AnimateStateTransitionAsync(PreflightPrepareStateGrid, PreflightCheckingStateGrid);
 
         PageLog("Screen 6 transition complete. Running real preflight diagnostics...");
         _ = RunPreflightChecksAsync();
+    }
+
+    private void ApplyPreflightSummaryState(string state)
+    {
+        switch (state)
+        {
+            case "passed":
+                PreflightCheckingTitleText.Text = "Environment ready";
+                PreflightCheckingBodyText.Text = "All checks passed. Opening your assessment...";
+                PreflightSummaryLabel.Text = "All checks passed";
+                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                PreflightFootnoteText.Text = "Launching secure assessment workspace...";
+                PreflightFootnoteText.Visibility = Visibility.Visible;
+                break;
+
+            case "failed":
+                PreflightCheckingTitleText.Text = "Verification incomplete";
+                PreflightCheckingBodyText.Text = "Resolve the highlighted item below and try again.";
+                PreflightSummaryLabel.Text = "Action required";
+                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                PreflightFootnoteText.Visibility = Visibility.Collapsed;
+                break;
+
+            default:
+                PreflightCheckingTitleText.Text = "Verifying environment";
+                PreflightCheckingBodyText.Text = "Confirming your account, network, and device security.";
+                PreflightSummaryLabel.Text = "Running checks";
+                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 203, 213, 225));
+                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                PreflightFootnoteText.Text = "Keep Klyro open while checks run.";
+                PreflightFootnoteText.Visibility = Visibility.Visible;
+                break;
+        }
+    }
+
+    private string FormatPreflightDetail(PreflightItemProgress item)
+    {
+        if (item.State == PreflightCheckState.Waiting)
+        {
+            return "Pending";
+        }
+
+        if (item.State == PreflightCheckState.Checking)
+        {
+            return item.Id switch
+            {
+                PreflightCheckId.Account => "Verifying identity...",
+                PreflightCheckId.Network => "Detecting active network...",
+                PreflightCheckId.Internet => "Testing connectivity...",
+                PreflightCheckId.AssessmentService => "Connecting to portal...",
+                PreflightCheckId.SecureEnvironment => "Checking system security...",
+                _ => "Checking..."
+            };
+        }
+
+        if (item.State == PreflightCheckState.Failed)
+        {
+            return string.IsNullOrWhiteSpace(item.Subtitle) ? "Check failed" : item.Subtitle;
+        }
+
+        // Passed / Warning: concise human-readable details with zero system jargon or tautology
+        switch (item.Id)
+        {
+            case PreflightCheckId.Account:
+                if (!string.IsNullOrWhiteSpace(_currentUser?.Email) && _currentUser.Email.Contains('@'))
+                {
+                    return _currentUser.Email.Trim();
+                }
+                return "University account";
+
+            case PreflightCheckId.Network:
+                var raw = item.Subtitle ?? string.Empty;
+                if (raw.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+                    raw.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+                    raw.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "Network connected";
+                }
+                if (raw.Equals("University Wi-Fi", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "Campus Wi-Fi";
+                }
+                if (raw.Equals("Wi-Fi Connected", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "Wi-Fi";
+                }
+                return string.IsNullOrWhiteSpace(raw) ? "Connected" : raw;
+
+            case PreflightCheckId.Internet:
+                return "Connected";
+
+            case PreflightCheckId.AssessmentService:
+                return "Portal reachable";
+
+            case PreflightCheckId.SecureEnvironment:
+                return "No conflicts found";
+
+            default:
+                return item.Subtitle ?? "Verified";
+        }
     }
 
     private void ResetPreflightCheckingUi()
@@ -2106,146 +2435,202 @@ public sealed partial class LaunchPage : Page
         PreflightCheckingStateGrid.Visibility = Visibility.Visible;
         PreflightCheckingStateGrid.Opacity = 1.0;
 
+        ApplyPreflightSummaryState("running");
         PreflightProgressBar.Value = 0;
-        PreflightProgressCounter.Text = "0 / 5";
+        PreflightProgressCounter.Text = "0 of 5";
 
-        ResetCardUi(AccountCardBorder, AccountPassedIcon, AccountProgressRing, AccountWaitingIcon, AccountFailedIcon, AccountSubtitleText, AccountStatusText, "Waiting for verification...");
-        ResetCardUi(NetworkCardBorder, NetworkPassedIcon, NetworkProgressRing, NetworkWaitingIcon, NetworkFailedIcon, NetworkSubtitleText, NetworkStatusText, "Waiting for network check...");
-        ResetCardUi(InternetCardBorder, InternetPassedIcon, InternetProgressRing, InternetWaitingIcon, InternetFailedIcon, InternetSubtitleText, InternetStatusText, "Waiting for connection...");
-        ResetCardUi(AssessmentCardBorder, AssessmentPassedIcon, AssessmentProgressRing, AssessmentWaitingIcon, AssessmentFailedIcon, AssessmentSubtitleText, AssessmentStatusText, "Waiting for response...");
-        ResetCardUi(SecurityCardBorder, SecurityPassedIcon, SecurityProgressRing, SecurityWaitingIcon, SecurityFailedIcon, SecuritySubtitleText, SecurityStatusText, "Waiting for checks to complete...");
+        ResetCardUi(AccountCardBorder, AccountIconTile, AccountTitleText, AccountPassedIcon, AccountProgressRing, AccountWaitingIcon, AccountFailedIcon, AccountSubtitleText, AccountStatusText, PreflightSeg1);
+        ResetCardUi(NetworkCardBorder, NetworkIconTile, NetworkTitleText, NetworkPassedIcon, NetworkProgressRing, NetworkWaitingIcon, NetworkFailedIcon, NetworkSubtitleText, NetworkStatusText, PreflightSeg2);
+        ResetCardUi(InternetCardBorder, InternetIconTile, InternetTitleText, InternetPassedIcon, InternetProgressRing, InternetWaitingIcon, InternetFailedIcon, InternetSubtitleText, InternetStatusText, PreflightSeg3);
+        ResetCardUi(AssessmentCardBorder, AssessmentIconTile, AssessmentTitleText, AssessmentPassedIcon, AssessmentProgressRing, AssessmentWaitingIcon, AssessmentFailedIcon, AssessmentSubtitleText, AssessmentStatusText, PreflightSeg4);
+        ResetCardUi(SecurityCardBorder, SecurityIconTile, SecurityTitleText, SecurityPassedIcon, SecurityProgressRing, SecurityWaitingIcon, SecurityFailedIcon, SecuritySubtitleText, SecurityStatusText, PreflightSeg5);
     }
 
     private static void ResetCardUi(
         Border cardBorder,
+        Border iconTile,
+        TextBlock titleText,
         Border passedIcon,
         ProgressRing progressRing,
         Border waitingIcon,
         Border failedIcon,
         TextBlock subtitleText,
         TextBlock statusText,
-        string defaultSubtitle)
+        Border segment)
     {
-        cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+        cardBorder.Background = new SolidColorBrush(Colors.Transparent);
+        cardBorder.BorderBrush = new SolidColorBrush(Colors.Transparent);
+        iconTile.Opacity = 0.45;
+        iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+        subtitleText.Text = "Pending";
+        subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139));
+
         passedIcon.Visibility = Visibility.Collapsed;
         progressRing.IsActive = false;
         progressRing.Visibility = Visibility.Collapsed;
         waitingIcon.Visibility = Visibility.Visible;
         failedIcon.Visibility = Visibility.Collapsed;
 
-        subtitleText.Text = defaultSubtitle;
-        statusText.Text = "Waiting";
-        statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)); // #64748B
+        statusText.Text = string.Empty;
+        statusText.Visibility = Visibility.Collapsed;
+        segment.Background = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
     }
 
     private void UpdateCardProgressUi(PreflightItemProgress item)
     {
         Border cardBorder;
+        Border iconTile;
+        TextBlock titleText;
         Border passedIcon;
         ProgressRing progressRing;
         Border waitingIcon;
         Border failedIcon;
         TextBlock subtitleText;
         TextBlock statusText;
+        Border segment;
 
         switch (item.Id)
         {
             case PreflightCheckId.Account:
                 cardBorder = AccountCardBorder;
+                iconTile = AccountIconTile;
+                titleText = AccountTitleText;
                 passedIcon = AccountPassedIcon;
                 progressRing = AccountProgressRing;
                 waitingIcon = AccountWaitingIcon;
                 failedIcon = AccountFailedIcon;
                 subtitleText = AccountSubtitleText;
                 statusText = AccountStatusText;
+                segment = PreflightSeg1;
                 break;
             case PreflightCheckId.Network:
                 cardBorder = NetworkCardBorder;
+                iconTile = NetworkIconTile;
+                titleText = NetworkTitleText;
                 passedIcon = NetworkPassedIcon;
                 progressRing = NetworkProgressRing;
                 waitingIcon = NetworkWaitingIcon;
                 failedIcon = NetworkFailedIcon;
                 subtitleText = NetworkSubtitleText;
                 statusText = NetworkStatusText;
+                segment = PreflightSeg2;
                 break;
             case PreflightCheckId.Internet:
                 cardBorder = InternetCardBorder;
+                iconTile = InternetIconTile;
+                titleText = InternetTitleText;
                 passedIcon = InternetPassedIcon;
                 progressRing = InternetProgressRing;
                 waitingIcon = InternetWaitingIcon;
                 failedIcon = InternetFailedIcon;
                 subtitleText = InternetSubtitleText;
                 statusText = InternetStatusText;
+                segment = PreflightSeg3;
                 break;
             case PreflightCheckId.AssessmentService:
                 cardBorder = AssessmentCardBorder;
+                iconTile = AssessmentIconTile;
+                titleText = AssessmentTitleText;
                 passedIcon = AssessmentPassedIcon;
                 progressRing = AssessmentProgressRing;
                 waitingIcon = AssessmentWaitingIcon;
                 failedIcon = AssessmentFailedIcon;
                 subtitleText = AssessmentSubtitleText;
                 statusText = AssessmentStatusText;
+                segment = PreflightSeg4;
                 break;
             case PreflightCheckId.SecureEnvironment:
                 cardBorder = SecurityCardBorder;
+                iconTile = SecurityIconTile;
+                titleText = SecurityTitleText;
                 passedIcon = SecurityPassedIcon;
                 progressRing = SecurityProgressRing;
                 waitingIcon = SecurityWaitingIcon;
                 failedIcon = SecurityFailedIcon;
                 subtitleText = SecuritySubtitleText;
                 statusText = SecurityStatusText;
+                segment = PreflightSeg5;
                 break;
             default:
                 return;
         }
 
-        subtitleText.Text = item.Subtitle;
+        subtitleText.Text = FormatPreflightDetail(item);
 
         switch (item.State)
         {
             case PreflightCheckState.Checking:
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)); // #2563EB active
+                cardBorder.Background = new SolidColorBrush(Color.FromArgb(255, 21, 32, 54)); // Subtle active row elevation
+                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // Left 3px cyan accent
+                iconTile.Opacity = 1.0;
+                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+
                 passedIcon.Visibility = Visibility.Collapsed;
                 waitingIcon.Visibility = Visibility.Collapsed;
                 failedIcon.Visibility = Visibility.Collapsed;
                 progressRing.Visibility = Visibility.Visible;
                 progressRing.IsActive = true;
-                statusText.Text = "Checking...";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // #38BDF8
+
+                statusText.Text = "Checking";
+                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                statusText.Visibility = Visibility.Visible;
+                segment.Background = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
                 break;
 
             case PreflightCheckState.Passed:
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+                cardBorder.Background = new SolidColorBrush(Colors.Transparent);
+                cardBorder.BorderBrush = new SolidColorBrush(Colors.Transparent);
+                iconTile.Opacity = 1.0;
+                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+
                 progressRing.IsActive = false;
                 progressRing.Visibility = Visibility.Collapsed;
                 waitingIcon.Visibility = Visibility.Collapsed;
                 failedIcon.Visibility = Visibility.Collapsed;
                 passedIcon.Visibility = Visibility.Visible;
-                statusText.Text = "Ready";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)); // #10B981
+
+                if (item.LatencyMs > 0 && (item.Id == PreflightCheckId.Internet || item.Id == PreflightCheckId.AssessmentService))
+                {
+                    statusText.Text = $"{item.LatencyMs} ms";
+                    statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139));
+                    statusText.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    statusText.Text = string.Empty;
+                    statusText.Visibility = Visibility.Collapsed;
+                }
+                segment.Background = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
                 break;
 
             case PreflightCheckState.Failed:
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68)); // #EF4444 failed
+                cardBorder.Background = new SolidColorBrush(Color.FromArgb(255, 30, 17, 21));
+                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                iconTile.Opacity = 1.0;
+                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 29, 36));
+                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 252, 165, 165));
+
                 progressRing.IsActive = false;
                 progressRing.Visibility = Visibility.Collapsed;
                 waitingIcon.Visibility = Visibility.Collapsed;
                 passedIcon.Visibility = Visibility.Collapsed;
                 failedIcon.Visibility = Visibility.Visible;
+
                 statusText.Text = "Failed";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68)); // #EF4444
+                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                statusText.Visibility = Visibility.Visible;
+                segment.Background = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
                 break;
 
             case PreflightCheckState.Waiting:
             default:
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-                progressRing.IsActive = false;
-                progressRing.Visibility = Visibility.Collapsed;
-                passedIcon.Visibility = Visibility.Collapsed;
-                failedIcon.Visibility = Visibility.Collapsed;
-                waitingIcon.Visibility = Visibility.Visible;
-                statusText.Text = "Waiting";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139));
+                ResetCardUi(cardBorder, iconTile, titleText, passedIcon, progressRing, waitingIcon, failedIcon, subtitleText, statusText, segment);
                 break;
         }
     }
@@ -2274,7 +2659,7 @@ public sealed partial class LaunchPage : Page
             DispatcherQueue.TryEnqueue(() =>
             {
                 PreflightProgressBar.Value = report.CompletedCount;
-                PreflightProgressCounter.Text = $"{report.CompletedCount} / {report.TotalCount}";
+                PreflightProgressCounter.Text = $"{report.CompletedCount} of {report.TotalCount}";
             });
         });
 
@@ -2284,10 +2669,25 @@ public sealed partial class LaunchPage : Page
         {
             bool allPassed = await _preflightService.RunAllChecksAsync(_currentUser, progressReporter, token);
 
+            if (allPassed)
+            {
+                ApplyPreflightSummaryState("passed");
+                PreflightProgressCounter.Text = "5 of 5";
+            }
+            else
+            {
+                ApplyPreflightSummaryState("failed");
+            }
+
             if (!string.IsNullOrEmpty(screenshotPath))
             {
                 await Task.Delay(400);
                 await CaptureScreenshotAsync(screenshotPath);
+                MaybeExitAfterScreenshot();
+                if (Environment.GetCommandLineArgs().Any(a => a.Equals("--exit-after-screenshot", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return;
+                }
             }
 
             if (allPassed)
@@ -2367,6 +2767,7 @@ public sealed partial class LaunchPage : Page
         for (int i = 0; i < cmdArgs.Length; i++)
         {
             if ((cmdArgs[i].Equals("--screenshot-error", StringComparison.OrdinalIgnoreCase) ||
+                 cmdArgs[i].Equals("--screenshot-screen7", StringComparison.OrdinalIgnoreCase) ||
                  cmdArgs[i].Equals("--screenshot", StringComparison.OrdinalIgnoreCase)) && i + 1 < cmdArgs.Length)
             {
                 var snapPath = cmdArgs[i + 1];
@@ -2374,6 +2775,7 @@ public sealed partial class LaunchPage : Page
                 {
                     await Task.Delay(500);
                     await CaptureScreenshotAsync(snapPath);
+                    MaybeExitAfterScreenshot();
                 });
                 break;
             }
@@ -2423,69 +2825,44 @@ public sealed partial class LaunchPage : Page
         _ = RunPreflightChecksAsync();
     }
 
-    private void PreflightRetryButton_PointerEntered(object sender, PointerRoutedEventArgs e)
+    private async void PreflightBackButton_Click(object sender, RoutedEventArgs e)
     {
-        PreflightRetryButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        PreflightRetryButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-        PreflightRetryArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        PreflightRetryArrowBadge.Margin = new Thickness(0, 0, -3, 0);
-    }
-
-    private void PreflightRetryButton_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        PreflightRetryButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        PreflightRetryButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        PreflightRetryArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        PreflightRetryArrowBadge.Margin = new Thickness(0);
-    }
-
-    private void PreflightRetryButton_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        PreflightRetryButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 82, 204));
-        PreflightRetryButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 64, 175));
-    }
-
-    private void PreflightRetryButton_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        PreflightRetryButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        PreflightRetryButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-    }
-
-    private void PreflightSwitchAccount_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        PreflightSwitchAccountButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 147, 197, 253));
-    }
-
-    private void PreflightSwitchAccount_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        PreflightSwitchAccountButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+        PageLog("Preflight back clicked. Returning to Screen 5 (Prepare Environment).");
+        _preflightCts?.Cancel();
+        await AnimateStateTransitionAsync(PreflightCheckingStateGrid, PreflightPrepareStateGrid);
     }
 
     private void CapCard_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
         if (ReferenceEquals(sender, CapCard1))
         {
-            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             CapIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            CapText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
         else if (ReferenceEquals(sender, CapCard2))
         {
-            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             CapIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            CapText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
         else if (ReferenceEquals(sender, CapCard3))
         {
-            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             CapIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            CapText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
         else if (ReferenceEquals(sender, CapCard4))
         {
-            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 26, 38, 64));
+            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
             CapIconBorder4.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText4.Foreground = new SolidColorBrush(Color.FromArgb(255, 241, 245, 249));
+            CapText4.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+        }
+        else if (ReferenceEquals(sender, CapCard5))
+        {
+            CapIconBorder5.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
+            CapIconBorder5.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+            CapText5.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
         }
     }
 
@@ -2493,27 +2870,33 @@ public sealed partial class LaunchPage : Page
     {
         if (ReferenceEquals(sender, CapCard1))
         {
-            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
+            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
             CapIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             CapText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
         else if (ReferenceEquals(sender, CapCard2))
         {
-            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
+            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
             CapIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             CapText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
         else if (ReferenceEquals(sender, CapCard3))
         {
-            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
+            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
             CapIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             CapText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
         else if (ReferenceEquals(sender, CapCard4))
         {
-            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46));
+            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
             CapIconBorder4.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             CapText4.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+        }
+        else if (ReferenceEquals(sender, CapCard5))
+        {
+            CapIconBorder5.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
+            CapIconBorder5.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+            CapText5.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
         }
     }
 
@@ -2529,6 +2912,25 @@ public sealed partial class LaunchPage : Page
             PreflightCandidateName.Text = displayName;
             PreflightCandidateEmail.Text = cleanEmail;
             PreflightCandidateInitials.Text = user.GetInitials();
+            PreflightCandidateInitials.Visibility = Visibility.Visible;
+            PreflightCandidatePhotoBorder.Visibility = Visibility.Collapsed;
+
+            if (!string.IsNullOrWhiteSpace(user.PhotoUrl) && Uri.TryCreate(user.PhotoUrl, UriKind.Absolute, out var photoUri))
+            {
+                try
+                {
+                    PreflightCandidatePhotoBrush.ImageSource = new BitmapImage(photoUri);
+                }
+                catch
+                {
+                    PreflightCandidatePhotoBrush.ImageSource = null;
+                }
+            }
+            else
+            {
+                PreflightCandidatePhotoBrush.ImageSource = null;
+            }
+
             PreflightCandidatePill.Visibility = Visibility.Visible;
             PageLog($"PreflightCandidatePill updated: {displayName} ({cleanEmail}) [{user.GetInitials()}]");
         }
@@ -2537,6 +2939,19 @@ public sealed partial class LaunchPage : Page
             PreflightCandidatePill.Visibility = Visibility.Collapsed;
             PageLog("PreflightCandidatePill collapsed (no user).");
         }
+    }
+
+    private void PreflightCandidatePhoto_ImageOpened(object sender, RoutedEventArgs e)
+    {
+        PreflightCandidatePhotoBorder.Visibility = Visibility.Visible;
+        PreflightCandidateInitials.Visibility = Visibility.Collapsed;
+    }
+
+    private void PreflightCandidatePhoto_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        PageLog($"PreflightCandidatePhoto failed to load: {e.ErrorMessage}");
+        PreflightCandidatePhotoBorder.Visibility = Visibility.Collapsed;
+        PreflightCandidateInitials.Visibility = Visibility.Visible;
     }
 
     private async void PreflightSwitchAccount_Click(object sender, RoutedEventArgs e)
@@ -2564,38 +2979,8 @@ public sealed partial class LaunchPage : Page
 
         try
         {
-            int steps = 10;
-            for (int i = steps - 1; i >= 0; i--)
-            {
-                double progress = i / (double)steps;
-                PreflightPrepareStateGrid.Opacity = progress;
-                PreflightScreenBg.Opacity = progress;
-                GoogleSigninBg.Opacity = 1.0 - progress;
-                await Task.Delay(20);
-            }
-
-            PreflightPrepareStateGrid.Visibility = Visibility.Collapsed;
-            PreflightPrepareStateGrid.Opacity = 0.0;
-            PreflightScreenBg.Opacity = 0.0;
-
-            GoogleSigninBg.Opacity = 1.0;
-            AccountSetupStateGrid.Visibility = Visibility.Visible;
-            AccountSetupStateGrid.Opacity = 1.0;
-
-            // Reset Google sign in button
-            GoogleSignInButton.IsEnabled = true;
-            GoogleButtonText.Text = "Continue with Google";
-            GoogleSignInButton.Background = new SolidColorBrush(Colors.White);
-            GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 226, 232, 240));
-            GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 15, 23, 42));
-            GoogleArrowBadge.Visibility = Visibility.Visible;
-            GoogleArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 239, 246, 255));
-            GoogleArrowBadge.Margin = new Thickness(0);
-            GoogleArrowIcon.Visibility = Visibility.Visible;
-            GoogleArrowIcon.Glyph = "\uE72A";
-            GoogleArrowIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-            GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
-            GoogleAuthProgressRing.IsActive = false;
+            SetGoogleSignInButtonVisualState("default");
+            await AnimateStateTransitionAsync(PreflightPrepareStateGrid, AccountSetupStateGrid, PreflightScreenBg, GoogleSigninBg);
         }
         catch (Exception ex)
         {
@@ -2606,34 +2991,6 @@ public sealed partial class LaunchPage : Page
             AccountSetupStateGrid.Visibility = Visibility.Visible;
             AccountSetupStateGrid.Opacity = 1.0;
         }
-    }
-
-    private void ContinueButton_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        ContinueButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        ContinueButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-        ContinueArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        ContinueArrowBadge.Margin = new Thickness(0, 0, -3, 0);
-    }
-
-    private void ContinueButton_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        ContinueButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        ContinueButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-        ContinueArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        ContinueArrowBadge.Margin = new Thickness(0);
-    }
-
-    private void ContinueButton_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        ContinueButton.Background = new SolidColorBrush(Color.FromArgb(255, 0, 82, 204));
-        ContinueButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 64, 175));
-    }
-
-    private void ContinueButton_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        ContinueButton.Background = new SolidColorBrush(Color.FromArgb(255, 26, 117, 255));
-        ContinueButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
     }
 
     private async void UseDifferentAccount_Click(object sender, RoutedEventArgs e)
@@ -2660,35 +3017,8 @@ public sealed partial class LaunchPage : Page
         catch { }
 
         // Transition back to Screen 3 (Account Setup)
-        AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
-        AccountConnectedStateGrid.Opacity = 0.0;
-        AccountSetupStateGrid.Visibility = Visibility.Visible;
-        AccountSetupStateGrid.Opacity = 1.0;
-
-        // Reset button state
-        GoogleSignInButton.IsEnabled = true;
-        GoogleButtonText.Text = "Continue with Google";
-        GoogleSignInButton.Background = new SolidColorBrush(Colors.White);
-        GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 226, 232, 240));
-        GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 15, 23, 42));
-        GoogleArrowBadge.Visibility = Visibility.Visible;
-        GoogleArrowBadge.Background = new SolidColorBrush(Color.FromArgb(255, 239, 246, 255));
-        GoogleArrowBadge.Margin = new Thickness(0);
-        GoogleArrowIcon.Visibility = Visibility.Visible;
-        GoogleArrowIcon.Glyph = "\uE72A";
-        GoogleArrowIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
-        GoogleAuthProgressRing.IsActive = false;
-    }
-
-    private void UseDifferentAccount_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        UseDifferentAccountButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 96, 165, 250));
-    }
-
-    private void UseDifferentAccount_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        UseDifferentAccountButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+        SetGoogleSignInButtonVisualState("default");
+        await AnimateStateTransitionAsync(AccountConnectedStateGrid, AccountSetupStateGrid);
     }
 
     private void ConnectedUserPhoto_ImageOpened(object sender, RoutedEventArgs e)
@@ -2804,14 +3134,8 @@ public sealed partial class LaunchPage : Page
             return;
         }
 
-        GoogleSignInButton.IsEnabled = true;
         SystemBrowserSignInButton.IsEnabled = true;
-        GoogleButtonText.Text = "Continue with Google";
-        GoogleArrowIcon.Visibility = Visibility.Visible;
-        GoogleArrowIcon.Glyph = "\uE72A"; // Arrow
-        GoogleArrowIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255));
-        GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
-        GoogleAuthProgressRing.IsActive = false;
+        SetGoogleSignInButtonVisualState("default");
     }
 
     private void RetryGoogleAuth_Click(object sender, RoutedEventArgs e)

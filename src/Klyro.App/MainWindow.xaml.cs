@@ -154,12 +154,30 @@ public sealed partial class MainWindow : Window
                 try { File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [MainWindow] OverlappedPresenter configured.\n"); } catch { }
             }
 
-            // Size window to 1536 x 1024 or optimal display proportion
+            // Size window to optional --window-size WxH override, or default 1536 x 1024 / optimal display proportion
             var displayArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
             if (displayArea != null)
             {
                 int targetWidth = Math.Min(1536, (int)(displayArea.WorkArea.Width * 0.95));
                 int targetHeight = Math.Min(1024, (int)(displayArea.WorkArea.Height * 0.95));
+
+                var args = Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++)
+                {
+                    if (args[i].Equals("--window-size", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var parts = args[i + 1].Split('x', 'X');
+                        if (parts.Length == 2 &&
+                            int.TryParse(parts[0], out int customW) &&
+                            int.TryParse(parts[1], out int customH) &&
+                            customW >= 480 && customH >= 480)
+                        {
+                            targetWidth = Math.Min(customW, displayArea.WorkArea.Width);
+                            targetHeight = Math.Min(customH, displayArea.WorkArea.Height);
+                        }
+                        break;
+                    }
+                }
 
                 int posX = Math.Max(0, (displayArea.WorkArea.Width - targetWidth) / 2);
                 int posY = Math.Max(0, (displayArea.WorkArea.Height - targetHeight) / 2);
