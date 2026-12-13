@@ -252,11 +252,34 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
         {
             try
             {
-                var interfaces = NetworkInterface.GetAllNetworkInterfaces();
-                var activeInterface = interfaces.FirstOrDefault(n =>
-                    n.OperationalStatus == OperationalStatus.Up &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Tunnel);
+                var interfaces = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n =>
+                        n.OperationalStatus == OperationalStatus.Up &&
+                        n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                        n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+                    .ToList();
+
+                static bool IsVirtualAdapter(NetworkInterface n)
+                {
+                    string combined = $"{n.Name} {n.Description}";
+                    return combined.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("Virtual", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("Docker", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("TAP-", StringComparison.OrdinalIgnoreCase) ||
+                           combined.Contains("Loopback", StringComparison.OrdinalIgnoreCase);
+                }
+
+                // Prefer real physical Wi-Fi / Ethernet adapters over virtual switches (WSL, Hyper-V, VMware, etc.)
+                var activeInterface =
+                    interfaces.FirstOrDefault(n => !IsVirtualAdapter(n) && n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) ??
+                    interfaces.FirstOrDefault(n => !IsVirtualAdapter(n) && n.NetworkInterfaceType == NetworkInterfaceType.Ethernet) ??
+                    interfaces.FirstOrDefault(n => !IsVirtualAdapter(n)) ??
+                    interfaces.FirstOrDefault();
 
                 if (activeInterface == null)
                 {
@@ -297,13 +320,24 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
                     };
                 }
 
-                // Ethernet or other physical adapter
+                // Ethernet or other adapter (avoid exposing raw virtual switch names)
+                if (IsVirtualAdapter(activeInterface))
+                {
+                    return new PreflightItemProgress
+                    {
+                        Id = PreflightCheckId.Network,
+                        Title = "Network",
+                        Subtitle = "Network Connected",
+                        State = PreflightCheckState.Passed
+                    };
+                }
+
                 string adapterName = string.IsNullOrWhiteSpace(activeInterface.Name) ? "Ethernet" : activeInterface.Name;
                 return new PreflightItemProgress
                 {
                     Id = PreflightCheckId.Network,
                     Title = "Network",
-                    Subtitle = $"Ethernet ({adapterName})",
+                    Subtitle = adapterName.Equals("Ethernet", StringComparison.OrdinalIgnoreCase) ? "Ethernet" : $"Ethernet ({adapterName})",
                     State = PreflightCheckState.Passed
                 };
             }
