@@ -48,8 +48,15 @@ public sealed partial class MainPage : Page
 
     private bool _isExamWebViewInitialized;
     private bool _isRecoveryWebViewInitialized;
+    private bool _homeScreenshotCaptured;
+    private bool _isWifiTabActive;
+    private int _wifiSignalPercent = 100;
+    private Color _wifiBgGlowColor = Color.FromArgb(255, 16, 185, 129);    // #10B981
+    private Color _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25);   // #0A1819
+    private Color _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41);    // #133429
+    private Color _wifiTabIconColor = Color.FromArgb(255, 16, 185, 129);   // #10B981
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _wifiSweepStoryboard;
     private CancellationTokenSource? _modalRecoveryPollCts;
-    private DispatcherTimer? _istClockTimer;
 
     public bool IsAuthorizedToExit { get; set; }
 
@@ -72,10 +79,27 @@ public sealed partial class MainPage : Page
 
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
-            if (WifiDropdownOverlay.Visibility == Visibility.Visible)
+            if (PinModalOverlay.Visibility == Visibility.Visible)
+            {
+                CancelPin();
+                e.Handled = true;
+            }
+            else if (BlockedUrlOverlay.Visibility == Visibility.Visible)
+            {
+                DismissBlockedUrlOverlay();
+                e.Handled = true;
+            }
+            else if (ProfileDropdownOverlay.Visibility == Visibility.Visible)
+            {
+                ProfileDropdownOverlay.Visibility = Visibility.Collapsed;
+                ProfileButton.Focus(FocusState.Programmatic);
+                e.Handled = true;
+            }
+            else if (WifiDropdownOverlay.Visibility == Visibility.Visible)
             {
                 WifiDropdownOverlay.Visibility = Visibility.Collapsed;
                 WifiPasswordCard.Visibility = Visibility.Collapsed;
+                NetworkQualityButton.Focus(FocusState.Programmatic);
                 e.Handled = true;
             }
         }
@@ -83,9 +107,9 @@ public sealed partial class MainPage : Page
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        StartIstClock();
         try
         {
+            InitializeHeaderVectorsAndTabs();
             await InitializeSystemAsync();
         }
         catch (Exception ex)
@@ -121,16 +145,23 @@ public sealed partial class MainPage : Page
             _downloadGuard = new DownloadGuard(_allowlistManager, _config.Security);
             _protocolGuard = new ProtocolGuard();
 
-            _keyboardHook = new KeyboardHookManager();
-            _keyboardHook.ExitRequested += (s, ev) => PromptForExitPin();
-            _keyboardHook.EmergencyForceExitRequested += (s, ev) =>
+            if (MainWindow.CurrentInstance != null)
             {
-                string bootLog = Path.Combine(AppContext.BaseDirectory, "boot.log");
-                try { File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [MainPage] Emergency invigilator force-exit triggered via hotkey (Ctrl+Alt+Shift+F12/Q).\n"); } catch { }
-                try { _keyboardHook?.UninstallHook(); } catch { }
-                App.ExitCompletely();
-            };
-            _keyboardHook.InstallHook();
+                _keyboardHook = MainWindow.CurrentInstance.KeyboardHook;
+                _keyboardHook.InstallHook();
+            }
+            else
+            {
+                _keyboardHook = new KeyboardHookManager();
+                _keyboardHook.ExitRequested += (s, ev) => PromptForExitPin();
+                _keyboardHook.EmergencyForceExitRequested += (s, ev) =>
+                {
+                    string bootLog = Path.Combine(AppContext.BaseDirectory, "boot.log");
+                    try { File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [MainPage] Emergency invigilator force-exit triggered via hotkey (Ctrl+Alt+Shift+F12/Q).\n"); } catch { }
+                    App.ExitCompletely();
+                };
+                _keyboardHook.InstallHook();
+            }
 
             // 4. Initialize Persistence & Recovery
             _sessionStore = new SessionStore();
@@ -455,7 +486,7 @@ public sealed partial class MainPage : Page
             e.Cancel = true;
             PageLoadingProgressBar.Visibility = Visibility.Collapsed;
             _auditLogger?.Log(EventType.NAVIGATION_BLOCKED, "ACTIVE", decision.Reason, e.Uri);
-            ShowBlockedUrlOverlay();
+            ShowBlockedUrlOverlay(e.Uri);
             return;
         }
 
@@ -484,8 +515,7 @@ public sealed partial class MainPage : Page
     private void ExamWebView_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
     {
         PageLoadingProgressBar.Visibility = Visibility.Collapsed;
-        NavBackButton.IsEnabled = ExamWebView.CanGoBack;
-        NavForwardButton.IsEnabled = ExamWebView.CanGoForward;
+        UpdateNavigationButtonStates();
 
         if (!e.IsSuccess && e.WebErrorStatus != Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.OperationCanceled)
         {
@@ -540,8 +570,7 @@ public sealed partial class MainPage : Page
                 }
             }
         }
-        NavBackButton.IsEnabled = ExamWebView.CanGoBack;
-        NavForwardButton.IsEnabled = ExamWebView.CanGoForward;
+        UpdateNavigationButtonStates();
     }
 
     private void ExamWebView_FrameNavigationStarting(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs e)
@@ -674,16 +703,28 @@ public sealed partial class MainPage : Page
         });
     }
 
+    private void InitializeHeaderVectorsAndTabs()
+    {
+        ToolbarWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, Color.FromArgb(255, 16, 185, 129), 16);
+        TabWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, _wifiTabIconColor, 16);
+        EnsureWifiSweepStoryboard();
+        UpdateTabHeaderState(isWifiTabActive: false);
+    }
+
     private void UpdateNetworkQualityDisplay(ProbeMatrix matrix)
     {
         try
         {
-            if (WifiSignalTextBlock == null || PingTextBlock == null || WifiSignalIcon == null || NetworkQualityBadge == null)
+            if (WifiSignalTextBlock == null || PingTextBlock == null || ToolbarWifiIconHost == null || NetworkQualityBadge == null)
             {
                 return;
             }
 
             var wifiInfo = _tabWorkerManager?.WifiPortalWorker.LatestWifiInfo ?? WifiSignalService.GetCurrentWifiSignal();
+            _wifiSignalPercent = wifiInfo.signalPercentage > 0
+                ? wifiInfo.signalPercentage
+                : (_networkMonitor?.CurrentState == NetworkState.OFFLINE ? 0 : 100);
+
             if (wifiInfo.signalPercentage > 0)
             {
                 WifiSignalTextBlock.Text = $"{wifiInfo.signalPercentage}%";
@@ -697,49 +738,44 @@ public sealed partial class MainPage : Page
                 WifiSignalTextBlock.Text = "--%";
             }
 
+            Color toolbarIconColor;
+            string tabTooltip;
+
             if (_networkMonitor?.CurrentState == NetworkState.PORTAL_REQUIRED)
             {
+                toolbarIconColor = Color.FromArgb(255, 56, 189, 248); // #38BDF8
                 PingTextBlock.Text = "Login Needed";
-                PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // #38BDF8
-                WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                 NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)); // #253554
                 NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56)); // #162238
 
-                // Tab Badge
-                if (WifiTabDot != null) WifiTabDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-                if (WifiTabBadgeText != null)
-                {
-                    WifiTabBadgeText.Text = "Login Needed";
-                    WifiTabBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-                }
-                if (WifiTabBadge != null)
-                {
-                    WifiTabBadge.Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56));
-                    WifiTabBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84));
-                }
+                _wifiBgGlowColor = toolbarIconColor;
+                _wifiBgSurfaceColor = Color.FromArgb(255, 12, 26, 43); // #0C1A2B
+                _wifiBgBorderColor = Color.FromArgb(255, 30, 58, 95);  // #1E3A5F
+                _wifiTabIconColor = toolbarIconColor;
+                tabTooltip = "Campus Wi-Fi • Login required";
+
+                ApplyWifiHeaderVisuals(_wifiSignalPercent, toolbarIconColor, tabTooltip);
+                UpdateConnectedPingChip(matrix);
                 return;
             }
 
             if (_networkMonitor?.CurrentState == NetworkState.OFFLINE)
             {
+                toolbarIconColor = Color.FromArgb(255, 239, 68, 68); // #EF4444
                 PingTextBlock.Text = "No Internet";
-                PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68)); // #EF4444
-                WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                 NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 127, 29, 29)); // #7F1D1D
                 NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 42, 18, 21)); // #2A1215
 
-                // Tab Badge
-                if (WifiTabDot != null) WifiTabDot.Fill = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-                if (WifiTabBadgeText != null)
-                {
-                    WifiTabBadgeText.Text = "No Internet";
-                    WifiTabBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-                }
-                if (WifiTabBadge != null)
-                {
-                    WifiTabBadge.Background = new SolidColorBrush(Color.FromArgb(255, 42, 18, 21));
-                    WifiTabBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 127, 29, 29));
-                }
+                _wifiBgGlowColor = toolbarIconColor;
+                _wifiBgSurfaceColor = Color.FromArgb(255, 31, 16, 20); // #1F1014
+                _wifiBgBorderColor = Color.FromArgb(255, 91, 29, 36);  // #5B1D24
+                _wifiTabIconColor = toolbarIconColor;
+                tabTooltip = "Campus Wi-Fi • Offline";
+
+                ApplyWifiHeaderVisuals(_wifiSignalPercent, toolbarIconColor, tabTooltip);
+                UpdateConnectedPingChip(matrix);
                 return;
             }
 
@@ -752,63 +788,171 @@ public sealed partial class MainPage : Page
                 if (latency < 80)
                 {
                     // Optimal (Green #10B981)
-                    PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                    WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                    toolbarIconColor = Color.FromArgb(255, 16, 185, 129);
+                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                     NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-                    NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 10, 22, 40)); // #0A1628
+                    NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
                 }
                 else if (latency < 250)
                 {
                     // Moderate (Amber #D97706)
-                    PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 217, 119, 6));
-                    WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 217, 119, 6));
+                    toolbarIconColor = Color.FromArgb(255, 217, 119, 6);
+                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                     NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 66, 48, 10)); // #42300A
                     NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 21, 4)); // #1A1504
                 }
                 else
                 {
                     // High latency (Orange #EA580C)
-                    PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 234, 88, 12));
-                    WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 234, 88, 12));
+                    toolbarIconColor = Color.FromArgb(255, 234, 88, 12);
+                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                     NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 66, 30, 8)); // #421E08
                     NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 15, 4)); // #1A0F04
                 }
 
-                // Tab Badge: Active in BG
-                if (WifiTabDot != null) WifiTabDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                if (WifiTabBadgeText != null)
-                {
-                    WifiTabBadgeText.Text = $"Active in BG ({latency}ms)";
-                    WifiTabBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                }
-                if (WifiTabBadge != null)
-                {
-                    WifiTabBadge.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22)); // #062E16
-                    WifiTabBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)); // #10B981
-                }
+                _wifiBgGlowColor = Color.FromArgb(255, 16, 185, 129); // Calm emerald background session highlight
+                _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25); // #0A1819
+                _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41); // #133429
+                _wifiTabIconColor = _wifiBgGlowColor;
+                tabTooltip = $"Campus Wi-Fi • Active in background ({latency} ms)";
             }
             else
             {
+                toolbarIconColor = Color.FromArgb(255, 16, 185, 129);
                 PingTextBlock.Text = "Online";
-                PingTextBlock.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                WifiSignalIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
                 NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-                NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 10, 22, 40));
+                NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
 
-                if (WifiTabDot != null) WifiTabDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                if (WifiTabBadgeText != null)
-                {
-                    WifiTabBadgeText.Text = "Active in BG";
-                    WifiTabBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                }
-                if (WifiTabBadge != null)
-                {
-                    WifiTabBadge.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22));
-                    WifiTabBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                }
+                _wifiBgGlowColor = toolbarIconColor;
+                _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25);
+                _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41);
+                _wifiTabIconColor = toolbarIconColor;
+                tabTooltip = "Campus Wi-Fi • Active in background";
             }
+
+            ApplyWifiHeaderVisuals(_wifiSignalPercent, toolbarIconColor, tabTooltip);
+            UpdateConnectedPingChip(matrix);
         }
         catch { }
+    }
+
+    private void ApplyWifiHeaderVisuals(int signalPercent, Color toolbarIconColor, string tabTooltip)
+    {
+        ToolbarWifiIconHost.Content = BuildWifiSignalVisual(signalPercent, toolbarIconColor, 16);
+        var tabIconColor = _isWifiTabActive ? Color.FromArgb(255, 248, 250, 252) : _wifiTabIconColor;
+        TabWifiIconHost.Content = BuildWifiSignalVisual(signalPercent, tabIconColor, 16);
+        ToolTipService.SetToolTip(TabWifiPortalButton, tabTooltip);
+        ApplyWifiTabHighlightAppearance();
+    }
+
+    private static Color MixColor(Color a, Color b, double bWeight)
+    {
+        double w = Math.Clamp(bWeight, 0.0, 1.0);
+        return Color.FromArgb(
+            255,
+            (byte)Math.Round(a.R * (1.0 - w) + b.R * w),
+            (byte)Math.Round(a.G * (1.0 - w) + b.G * w),
+            (byte)Math.Round(a.B * (1.0 - w) + b.B * w));
+    }
+
+    private void EnsureWifiSweepStoryboard()
+    {
+        if (_wifiSweepStoryboard != null || WifiCoreRotate == null || WifiHaloRotate == null) return;
+
+        _wifiSweepStoryboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard
+        {
+            RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever
+        };
+
+        var coreAnim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 0,
+            To = 360,
+            Duration = new Duration(TimeSpan.FromSeconds(3.2)),
+            EnableDependentAnimation = true
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(coreAnim, WifiCoreRotate);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(coreAnim, "Angle");
+
+        var haloAnim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 0,
+            To = 360,
+            Duration = new Duration(TimeSpan.FromSeconds(3.2)),
+            EnableDependentAnimation = true
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(haloAnim, WifiHaloRotate);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(haloAnim, "Angle");
+
+        _wifiSweepStoryboard.Children.Add(coreAnim);
+        _wifiSweepStoryboard.Children.Add(haloAnim);
+    }
+
+    private void UpdateWifiOrbitStrokeBrushes()
+    {
+        if (WifiCoreBrush == null || WifiHaloBrush == null) return;
+
+        var white = Color.FromArgb(255, 255, 255, 255);
+        var mid = MixColor(_wifiBgGlowColor, white, 0.28);
+        var peak = MixColor(_wifiBgGlowColor, white, 0.52);
+
+        if (WifiCoreBrush.GradientStops.Count >= 5)
+        {
+            WifiCoreBrush.GradientStops[0].Color = Color.FromArgb(22, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiCoreBrush.GradientStops[1].Color = Color.FromArgb(34, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiCoreBrush.GradientStops[2].Color = Color.FromArgb(102, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiCoreBrush.GradientStops[3].Color = Color.FromArgb(208, mid.R, mid.G, mid.B);
+            WifiCoreBrush.GradientStops[4].Color = Color.FromArgb(255, peak.R, peak.G, peak.B);
+        }
+
+        if (WifiHaloBrush.GradientStops.Count >= 4)
+        {
+            WifiHaloBrush.GradientStops[0].Color = Color.FromArgb(0, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiHaloBrush.GradientStops[1].Color = Color.FromArgb(20, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiHaloBrush.GradientStops[2].Color = Color.FromArgb(144, _wifiBgGlowColor.R, _wifiBgGlowColor.G, _wifiBgGlowColor.B);
+            WifiHaloBrush.GradientStops[3].Color = Color.FromArgb(245, mid.R, mid.G, mid.B);
+        }
+    }
+
+    private void ApplyWifiTabHighlightAppearance()
+    {
+        if (_isWifiTabActive)
+        {
+            TabWifiPortalButton.Background = new SolidColorBrush(Color.FromArgb(255, 11, 15, 23)); // #0B0F17 (fuses with Row 0b)
+            TabWifiPortalButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+            TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)); // #F8FAFC
+            _wifiSweepStoryboard?.Stop();
+            if (WifiTabCoreBorder != null) WifiTabCoreBorder.Opacity = 0;
+            if (WifiTabHaloBorder != null) WifiTabHaloBorder.Opacity = 0;
+            return;
+        }
+
+        TabWifiPortalButton.Background = new SolidColorBrush(_wifiBgSurfaceColor);
+        TabWifiPortalButton.BorderBrush = new SolidColorBrush(_wifiBgBorderColor);
+        TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 203, 213, 225)); // #CBD5E1
+        UpdateWifiOrbitStrokeBrushes();
+
+        if (WifiTabCoreBorder != null) WifiTabCoreBorder.Opacity = 0.95;
+        if (WifiTabHaloBorder != null) WifiTabHaloBorder.Opacity = 0.30;
+
+        bool animationsEnabled = true;
+        try { animationsEnabled = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; } catch { }
+
+        EnsureWifiSweepStoryboard();
+        if (animationsEnabled && _wifiSweepStoryboard != null)
+        {
+            if (_wifiSweepStoryboard.GetCurrentState() != Microsoft.UI.Xaml.Media.Animation.ClockState.Active)
+            {
+                _wifiSweepStoryboard.Begin();
+            }
+        }
+        else
+        {
+            _wifiSweepStoryboard?.Stop();
+            if (WifiCoreRotate != null) WifiCoreRotate.Angle = 270;
+            if (WifiHaloRotate != null) WifiHaloRotate.Angle = 270;
+        }
     }
 
     private void OnRecoveryStateChanged(RecoveryState previousState, RecoveryState newState)
@@ -885,30 +1029,27 @@ public sealed partial class MainPage : Page
 
     private void UpdateTabHeaderState(bool isWifiTabActive)
     {
+        _isWifiTabActive = isWifiTabActive;
         if (isWifiTabActive)
         {
-            TabWifiPortalButton.Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56)); // #162238
-            TabWifiPortalButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)); // #253554
-            TabWifiPortalButton.BorderThickness = new Thickness(1);
-            TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // #38BDF8
-
-            TabAssessmentButton.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            TabAssessmentButton.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            TabAssessmentButton.BorderThickness = new Thickness(0);
+            TabAssessmentButton.Background = new SolidColorBrush(Color.FromArgb(255, 9, 13, 22)); // #090D16
+            TabAssessmentButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 22, 32, 50)); // #162032
             TabAssessmentText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)); // #94A3B8
         }
         else
         {
-            TabAssessmentButton.Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56));
-            TabAssessmentButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84));
-            TabAssessmentButton.BorderThickness = new Thickness(1);
-            TabAssessmentText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-
-            TabWifiPortalButton.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            TabWifiPortalButton.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            TabWifiPortalButton.BorderThickness = new Thickness(0);
-            TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            TabAssessmentButton.Background = new SolidColorBrush(Color.FromArgb(255, 11, 15, 23)); // #0B0F17 (fuses with Row 0b)
+            TabAssessmentButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+            TabAssessmentText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)); // #F8FAFC
         }
+
+        if (TabWifiIconHost != null)
+        {
+            var iconColor = isWifiTabActive ? Color.FromArgb(255, 248, 250, 252) : _wifiTabIconColor;
+            TabWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, iconColor, 16);
+        }
+        ApplyWifiTabHighlightAppearance();
+        UpdateNavigationButtonStates();
     }
 
     private async Task InitializeRecoveryWebViewAsync(bool forceNavigate = false)
@@ -1122,6 +1263,81 @@ public sealed partial class MainPage : Page
         ExamWebView.Visibility = Visibility.Collapsed;
         TabAssessmentText.Text = "Assessment Home";
         CurrentUrlTextBox.Text = string.Empty;
+        UpdateNavigationButtonStates();
+        HomeSearchTextBox.Focus(FocusState.Programmatic);
+
+        if (!_homeScreenshotCaptured)
+        {
+            var cmdArgs = Environment.GetCommandLineArgs();
+            string? homeSnap = null;
+            string? blockedSnap = null;
+            string? pinSnap = null;
+            string? wifiSnap = null;
+            string? profileSnap = null;
+
+            for (int i = 0; i < cmdArgs.Length; i++)
+            {
+                if (i + 1 >= cmdArgs.Length) break;
+                if (cmdArgs[i].Equals("--screenshot-home", StringComparison.OrdinalIgnoreCase)) homeSnap = cmdArgs[i + 1];
+                else if (cmdArgs[i].Equals("--screenshot-blocked", StringComparison.OrdinalIgnoreCase)) blockedSnap = cmdArgs[i + 1];
+                else if (cmdArgs[i].Equals("--screenshot-pin", StringComparison.OrdinalIgnoreCase)) pinSnap = cmdArgs[i + 1];
+                else if (cmdArgs[i].Equals("--screenshot-wifi", StringComparison.OrdinalIgnoreCase)) wifiSnap = cmdArgs[i + 1];
+                else if (cmdArgs[i].Equals("--screenshot-profile", StringComparison.OrdinalIgnoreCase)) profileSnap = cmdArgs[i + 1];
+            }
+
+            if (!string.IsNullOrEmpty(homeSnap) || !string.IsNullOrEmpty(blockedSnap) ||
+                !string.IsNullOrEmpty(pinSnap) || !string.IsNullOrEmpty(wifiSnap) ||
+                !string.IsNullOrEmpty(profileSnap))
+            {
+                _homeScreenshotCaptured = true;
+                DispatcherQueue.TryEnqueue(async () =>
+                {
+                    await Task.Delay(1800);
+                    if (!string.IsNullOrEmpty(homeSnap))
+                    {
+                        await CaptureScreenshotAsync(homeSnap);
+                    }
+                    if (!string.IsNullOrEmpty(blockedSnap))
+                    {
+                        ShowBlockedUrlOverlay("https://www.youtube.com/watch?v=demo");
+                        await Task.Delay(250);
+                        await CaptureScreenshotAsync(blockedSnap);
+                        DismissBlockedUrlOverlay();
+                    }
+                    if (!string.IsNullOrEmpty(pinSnap))
+                    {
+                        PromptForExitPin();
+                        await Task.Delay(250);
+                        await CaptureScreenshotAsync(pinSnap);
+                        CancelPin();
+                    }
+                    if (!string.IsNullOrEmpty(wifiSnap))
+                    {
+                        OpenWifiPicker();
+                        await Task.Delay(1500);
+                        await CaptureScreenshotAsync(wifiSnap);
+                        WifiDropdownOverlay.Visibility = Visibility.Collapsed;
+                    }
+                    if (!string.IsNullOrEmpty(profileSnap))
+                    {
+                        ProfileDropdownOverlay.Visibility = Visibility.Visible;
+                        await Task.Delay(250);
+                        await CaptureScreenshotAsync(profileSnap);
+                        ProfileDropdownOverlay.Visibility = Visibility.Collapsed;
+                    }
+                    IsAuthorizedToExit = true;
+                    App.ExitCompletely();
+                });
+            }
+        }
+    }
+
+    private void UpdateNavigationButtonStates()
+    {
+        bool isWebViewVisible = ExamWebView.Visibility == Visibility.Visible;
+        NavBackButton.IsEnabled = isWebViewVisible;
+        NavForwardButton.IsEnabled = isWebViewVisible && _isExamWebViewInitialized && ExamWebView.CanGoForward;
+        NavHomeButton.IsEnabled = isWebViewVisible || _isWifiTabActive;
     }
 
     public const string GoogleFormAssessmentUrl = "https://docs.google.com/forms/d/e/1FAIpQLScohPmHT5nJWX7i2jLMTXnyaHg4c52OJTyfTkW1Ci3DJ9BrdQ/viewform?usp=dialog";
@@ -1132,6 +1348,7 @@ public sealed partial class MainPage : Page
         ExamWebView.Visibility = Visibility.Visible;
         TabAssessmentText.Text = "CodeChef Assessment";
         CurrentUrlTextBox.Text = _config.Exam.StartUrl;
+        UpdateNavigationButtonStates();
         if (!_isExamWebViewInitialized)
         {
             _ = InitializeExamWebViewAsync();
@@ -1154,6 +1371,7 @@ public sealed partial class MainPage : Page
         ExamWebView.Visibility = Visibility.Visible;
         TabAssessmentText.Text = "Assessment Form";
         CurrentUrlTextBox.Text = GoogleFormAssessmentUrl;
+        UpdateNavigationButtonStates();
         if (!_isExamWebViewInitialized)
         {
             _ = InitializeExamWebViewAsync();
@@ -1168,6 +1386,30 @@ public sealed partial class MainPage : Page
     private void GoogleFormCard_Click(object sender, RoutedEventArgs e)
     {
         LaunchGoogleFormAssessment();
+    }
+
+    private void HomeSearchTextBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        HomeSearchBarBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)); // #2563EB
+        HomeSearchBarBorder.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46)); // #131B2E
+    }
+
+    private void HomeSearchTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        HomeSearchBarBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+        HomeSearchBarBorder.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
+    }
+
+    private void ToolbarUrlTextBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        ToolbarUrlBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
+        ToolbarUrlBorder.Background = new SolidColorBrush(Color.FromArgb(255, 21, 30, 50)); // #151E32
+    }
+
+    private void ToolbarUrlTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        ToolbarUrlBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+        ToolbarUrlBorder.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
     }
 
     private void HomeSearchGo_Click(object sender, RoutedEventArgs e)
@@ -1250,6 +1492,7 @@ public sealed partial class MainPage : Page
                 ? "Assessment Form"
                 : "CodeChef Assessment";
             CurrentUrlTextBox.Text = targetUrl;
+            UpdateNavigationButtonStates();
             if (_isExamWebViewInitialized)
             {
                 ExamWebView.CoreWebView2?.Navigate(targetUrl);
@@ -1262,50 +1505,31 @@ public sealed partial class MainPage : Page
         }
         else
         {
-            ShowBlockedUrlOverlay();
+            ShowBlockedUrlOverlay(trimmed);
         }
     }
 
     private void BlockedUrlOverlay_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
+        DismissBlockedUrlOverlay();
+    }
+
+    private void BlockedGoBackButton_Click(object sender, RoutedEventArgs e)
+    {
+        DismissBlockedUrlOverlay();
+    }
+
+    private void DismissBlockedUrlOverlay()
+    {
         BlockedUrlOverlay.Visibility = Visibility.Collapsed;
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    // Indian Standard Time (IST) Live Clock
-    // ═══════════════════════════════════════════════════════════
-    private void StartIstClock()
-    {
-        UpdateIstClock();
-        _istClockTimer = new DispatcherTimer
+        if (ExamWebView.Visibility == Visibility.Visible)
         {
-            Interval = TimeSpan.FromSeconds(1)
-        };
-        _istClockTimer.Tick += (s, e) => UpdateIstClock();
-        _istClockTimer.Start();
-    }
-
-    private void UpdateIstClock()
-    {
-        try
-        {
-            DateTime istTime;
-            try
-            {
-                var istZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
-                istTime = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istZone);
-            }
-            catch
-            {
-                istTime = DateTime.UtcNow.AddHours(5).AddMinutes(30);
-            }
-
-            if (FooterIstTimeText != null)
-            {
-                FooterIstTimeText.Text = istTime.ToString("hh:mm:ss tt IST");
-            }
+            ExamWebView.Focus(FocusState.Programmatic);
         }
-        catch { }
+        else
+        {
+            HomeSearchTextBox.Focus(FocusState.Programmatic);
+        }
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -1352,17 +1576,109 @@ public sealed partial class MainPage : Page
         await RefreshWifiListAsync();
     }
 
-    private void UpdateConnectedNetworkCard()
+    private void UpdateConnectedNetworkCard(WifiNetworkItem? scannedConnected = null)
     {
         try
         {
             var wifiInfo = _tabWorkerManager?.WifiPortalWorker.LatestWifiInfo ?? WifiSignalService.GetCurrentWifiSignal();
-            var ssid = !string.IsNullOrWhiteSpace(wifiInfo.ssid) ? wifiInfo.ssid : "Campus Wi-Fi";
+            var ssid = !string.IsNullOrWhiteSpace(scannedConnected?.Ssid)
+                ? scannedConnected.Ssid
+                : (!string.IsNullOrWhiteSpace(wifiInfo.ssid) ? wifiInfo.ssid : "Campus Wi-Fi");
+            int signalPct = scannedConnected is { SignalPercent: > 0 }
+                ? scannedConnected.SignalPercent
+                : wifiInfo.signalPercentage;
+
             if (WifiCurrentSsidText != null) WifiCurrentSsidText.Text = ssid;
-            if (WifiCurrentSignalText != null) WifiCurrentSignalText.Text = wifiInfo.signalPercentage > 0 ? $"Signal: {wifiInfo.signalPercentage}%" : "Signal: --%";
-            if (WifiCurrentPingText != null) WifiCurrentPingText.Text = PingTextBlock?.Text != null ? $"Ping: {PingTextBlock.Text}" : "Connected";
+            if (WifiCurrentSignalText != null)
+            {
+                WifiCurrentSignalText.Text = signalPct > 0
+                    ? $"Connected \u2022 {signalPct}% signal"
+                    : "Connected";
+            }
+
+            if (WifiCurrentSignalIconHost != null)
+            {
+                var signalColor = _networkMonitor?.CurrentState == NetworkState.OFFLINE
+                    ? Color.FromArgb(255, 239, 68, 68)
+                    : _networkMonitor?.CurrentState == NetworkState.PORTAL_REQUIRED
+                        ? Color.FromArgb(255, 56, 189, 248)
+                        : Color.FromArgb(255, 16, 185, 129);
+                WifiCurrentSignalIconHost.Content = BuildWifiSignalVisual(signalPct > 0 ? signalPct : 80, signalColor, 18);
+            }
+
+            UpdateConnectedPingChip(_networkMonitor?.LatestMatrix);
         }
         catch { }
+    }
+
+    private void UpdateConnectedPingChip(ProbeMatrix? matrix)
+    {
+        if (WifiCurrentPingChip == null || WifiCurrentPingDot == null || WifiCurrentPingText == null) return;
+
+        var state = _networkMonitor?.CurrentState ?? NetworkState.ONLINE;
+        if (state == NetworkState.PORTAL_REQUIRED)
+        {
+            WifiCurrentPingText.Text = "Login needed";
+            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 12, 31, 56));
+            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 58, 95));
+            return;
+        }
+
+        if (state == NetworkState.OFFLINE)
+        {
+            WifiCurrentPingText.Text = "Offline";
+            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 37, 19, 24));
+            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 29, 36));
+            return;
+        }
+
+        long latency = 0;
+        if (matrix != null)
+        {
+            latency = matrix.Internet.LatencyMs > 0 ? matrix.Internet.LatencyMs : matrix.Gateway.LatencyMs;
+        }
+        if (latency <= 0 && _networkMonitor != null)
+        {
+            latency = _networkMonitor.LastLatencyMs;
+        }
+
+        if (latency > 0)
+        {
+            WifiCurrentPingText.Text = $"{latency} ms";
+            if (latency < 80)
+            {
+                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22));
+                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45));
+            }
+            else if (latency < 250)
+            {
+                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 38, 26, 8));
+                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 82, 55, 13));
+            }
+            else
+            {
+                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 251, 146, 60));
+                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 251, 146, 60));
+                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 41, 19, 8));
+                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 40, 14));
+            }
+        }
+        else
+        {
+            WifiCurrentPingText.Text = "Online";
+            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22));
+            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45));
+        }
     }
 
     private void OpenWifiPicker()
@@ -1377,15 +1693,17 @@ public sealed partial class MainPage : Page
     private async Task RefreshWifiListAsync()
     {
         WifiRefreshButton.IsEnabled = false;
+        WifiAvailableHeader.Visibility = Visibility.Collapsed;
         WifiNetworksListPanel.Children.Clear();
 
         var loadingRing = new ProgressRing
         {
-            Width = 24,
-            Height = 24,
+            Width = 22,
+            Height = 22,
             IsActive = true,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 24, 0, 24)
+            Margin = new Thickness(0, 20, 0, 20)
         };
         WifiNetworksListPanel.Children.Add(loadingRing);
 
@@ -1394,99 +1712,175 @@ public sealed partial class MainPage : Page
         WifiNetworksListPanel.Children.Clear();
         WifiRefreshButton.IsEnabled = true;
 
-        if (networks.Count == 0)
+        var connectedNet = networks.FirstOrDefault(n => n.IsConnected);
+        if (connectedNet != null)
         {
+            UpdateConnectedNetworkCard(connectedNet);
+        }
+
+        // Deduplicate: do not repeat the active network in the available networks list
+        var availableNetworks = networks.Where(n => !n.IsConnected).ToList();
+
+        if (availableNetworks.Count == 0)
+        {
+            WifiAvailableHeader.Visibility = Visibility.Collapsed;
             WifiNetworksListPanel.Children.Add(new TextBlock
             {
-                Text = "No Wi-Fi networks found. Check your wireless adapter.",
+                Text = connectedNet != null
+                    ? "No other Wi-Fi networks nearby."
+                    : "No Wi-Fi networks found. Check your wireless adapter.",
                 Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)),
                 FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 16, 0, 16)
+                Margin = new Thickness(0, 14, 0, 14)
             });
             return;
         }
 
-        foreach (var net in networks)
+        WifiAvailableHeader.Visibility = Visibility.Visible;
+        foreach (var net in availableNetworks)
         {
             WifiNetworksListPanel.Children.Add(BuildWifiNetworkCard(net));
         }
+    }
+
+    private static Viewbox BuildWifiSignalVisual(int signalPercent, Color activeColor, double size = 18)
+    {
+        int activeBars = signalPercent >= 75 ? 4
+            : signalPercent >= 50 ? 3
+            : signalPercent >= 25 ? 2
+            : signalPercent > 0 ? 1
+            : 0;
+
+        var activeBrush = new SolidColorBrush(activeColor);
+        var inactiveBrush = new SolidColorBrush(Color.FromArgb(255, 40, 53, 78)); // #28354E
+
+        var canvas = new Canvas { Width = 24, Height = 24 };
+
+        // Outer arc (bar 4)
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = activeBars >= 4 ? activeBrush : inactiveBrush,
+            StrokeThickness = 1.75,
+            StrokeStartLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            StrokeEndLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            Data = CreateArcGeometry(3.37, 9.87, 20.63, 9.87, 12.2)
+        });
+
+        // Middle arc (bar 3)
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = activeBars >= 3 ? activeBrush : inactiveBrush,
+            StrokeThickness = 1.75,
+            StrokeStartLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            StrokeEndLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            Data = CreateArcGeometry(6.06, 12.56, 17.94, 12.56, 8.4)
+        });
+
+        // Inner arc (bar 2)
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = activeBars >= 2 ? activeBrush : inactiveBrush,
+            StrokeThickness = 1.75,
+            StrokeStartLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            StrokeEndLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
+            Data = CreateArcGeometry(8.75, 15.25, 15.25, 15.25, 4.6)
+        });
+
+        // Center dot (bar 1)
+        var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Width = 2.6,
+            Height = 2.6,
+            Fill = activeBars >= 1 ? activeBrush : inactiveBrush
+        };
+        Canvas.SetLeft(dot, 10.7);
+        Canvas.SetTop(dot, 17.2);
+        canvas.Children.Add(dot);
+
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Child = canvas,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+    }
+
+    private static Microsoft.UI.Xaml.Media.Geometry CreateArcGeometry(double x0, double y0, double x1, double y1, double radius)
+    {
+        var figure = new Microsoft.UI.Xaml.Media.PathFigure
+        {
+            StartPoint = new Windows.Foundation.Point(x0, y0),
+            IsClosed = false
+        };
+        figure.Segments.Add(new Microsoft.UI.Xaml.Media.ArcSegment
+        {
+            Point = new Windows.Foundation.Point(x1, y1),
+            Size = new Windows.Foundation.Size(radius, radius),
+            SweepDirection = Microsoft.UI.Xaml.Media.SweepDirection.Clockwise,
+            IsLargeArc = false
+        });
+        var geom = new Microsoft.UI.Xaml.Media.PathGeometry();
+        geom.Figures.Add(figure);
+        return geom;
     }
 
     private Border BuildWifiNetworkCard(WifiNetworkItem net)
     {
         var card = new Border
         {
-            Background = net.IsConnected ? new SolidColorBrush(Color.FromArgb(255, 22, 34, 56)) : new SolidColorBrush(Color.FromArgb(255, 15, 18, 25)), // #162238 : #0F1219
-            BorderBrush = net.IsConnected ? new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)) : new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)), // #253554 : #1E293B
+            Background = new SolidColorBrush(Color.FromArgb(255, 14, 21, 37)), // #0E1525
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)), // #1E293B
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8, 12, 8)
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 10, 12, 10)
         };
 
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var icon = new FontIcon
-        {
-            Glyph = "\uE701",
-            FontSize = 14,
-            Foreground = net.IsCampusNetwork ? new SolidColorBrush(Color.FromArgb(255, 22, 163, 74)) : new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(icon, 0);
-        grid.Children.Add(icon);
+        var signalColor = net.IsCampusNetwork
+            ? Color.FromArgb(255, 16, 185, 129)
+            : Color.FromArgb(255, 148, 163, 184);
+        var signalVisual = BuildWifiSignalVisual(net.SignalPercent, signalColor, 18);
+        signalVisual.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(signalVisual, 0);
+        grid.Children.Add(signalVisual);
 
-        var details = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var details = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         var topRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         topRow.Children.Add(new TextBlock
         {
             Text = net.Ssid,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 230, 237, 243)) // #E6EDF3
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)), // #F8FAFC
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 148
         });
 
         if (net.IsCampusNetwork)
         {
             var campusBadge = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22)), // #062E16
-                BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)), // #10B981
+                Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(6, 1, 6, 1)
             };
             campusBadge.Child = new TextBlock
             {
-                Text = "Campus Wi-Fi",
+                Text = "Campus",
                 FontSize = 10,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)) // #10B981
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129))
             };
             topRow.Children.Add(campusBadge);
-        }
-
-        if (net.IsConnected)
-        {
-            var connectedBadge = new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56)), // #162238
-                BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)), // #253554
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(6, 1, 6, 1)
-            };
-            connectedBadge.Child = new TextBlock
-            {
-                Text = "Connected",
-                FontSize = 10,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)) // #38BDF8
-            };
-            topRow.Children.Add(connectedBadge);
         }
 
         if (!net.IsOpen)
@@ -1494,62 +1888,69 @@ public sealed partial class MainPage : Page
             topRow.Children.Add(new FontIcon
             {
                 Glyph = "\uE72E",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)),
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
 
         details.Children.Add(topRow);
 
-        var subText = new TextBlock
+        details.Children.Add(new TextBlock
         {
-            Text = $"{net.SignalPercent}% signal \u2022 {net.SecurityDisplay}",
-            FontSize = 11,
+            Text = $"{net.SignalPercent}% \u2022 {net.SecurityDisplay}",
+            FontSize = 11.5,
             Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139))
-        };
-        details.Children.Add(subText);
+        });
 
         Grid.SetColumn(details, 1);
         grid.Children.Add(details);
 
-        if (net.IsConnected)
+        var connectBtn = new Button
         {
-            var activeText = new TextBlock
-            {
-                Text = "\u2713 Active",
-                FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 22, 163, 74)),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(activeText, 2);
-            grid.Children.Add(activeText);
+            Content = "Connect",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        if (Resources.TryGetValue("CompactPillButtonStyle", out var pillStyleObj) && pillStyleObj is Style pillStyle)
+        {
+            connectBtn.Style = pillStyle;
         }
         else
         {
-            var connectBtn = new Button
-            {
-                Content = "Connect",
-                FontSize = 11,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Padding = new Thickness(12, 4, 12, 4),
-                CornerRadius = new CornerRadius(4),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            if (net.IsCampusNetwork)
-            {
-                connectBtn.Background = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-                connectBtn.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
-            }
-            connectBtn.Click += (s, e) => InitiateWifiConnection(net);
-
-            Grid.SetColumn(connectBtn, 2);
-            grid.Children.Add(connectBtn);
+            connectBtn.CornerRadius = new CornerRadius(15);
+            connectBtn.Height = 30;
+            connectBtn.Padding = new Thickness(14, 0, 14, 0);
         }
+
+        if (net.IsCampusNetwork)
+        {
+            connectBtn.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255)); // #0066FF
+            connectBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
+            connectBtn.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
+        }
+        connectBtn.Click += (s, e) => InitiateWifiConnection(net);
+
+        Grid.SetColumn(connectBtn, 2);
+        grid.Children.Add(connectBtn);
 
         card.Child = grid;
         return card;
+    }
+
+    private void WifiPasswordBorder_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        WifiPasswordInput.Focus(FocusState.Programmatic);
+        e.Handled = true;
+    }
+
+    private void WifiPasswordInput_GotFocus(object sender, RoutedEventArgs e)
+    {
+        WifiPasswordBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
+    }
+
+    private void WifiPasswordInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        WifiPasswordBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
     }
 
     private void InitiateWifiConnection(WifiNetworkItem net)
@@ -1649,15 +2050,22 @@ public sealed partial class MainPage : Page
         if (ExamWebView.CanGoForward) ExamWebView.GoForward();
     }
 
-    private void NavRefresh_Click(object sender, RoutedEventArgs e)
+    private async void NavRefresh_Click(object sender, RoutedEventArgs e)
     {
         ExamErrorOverlay.Visibility = Visibility.Collapsed;
-        ExamWebView.Reload();
+        if (ExamWebView.Visibility == Visibility.Visible && _isExamWebViewInitialized)
+        {
+            ExamWebView.Reload();
+        }
+        else if (_networkMonitor != null)
+        {
+            try { await _networkMonitor.TriggerImmediateProbeAsync(); } catch { }
+        }
     }
 
     private void NavHome_Click(object sender, RoutedEventArgs e)
     {
-        ExamErrorOverlay.Visibility = Visibility.Collapsed;
+        KeepRecoveryActiveInBackground();
         ShowAssessmentHome();
     }
 
@@ -1674,11 +2082,33 @@ public sealed partial class MainPage : Page
         {
             PinErrorPanel.Visibility = Visibility.Collapsed;
             PinErrorMessage.Visibility = Visibility.Collapsed;
-            ExitPinPasswordBox.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
             ExitPinPasswordBox.Password = string.Empty;
             PinModalOverlay.Visibility = Visibility.Visible;
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
         });
+    }
+
+    private void PinInputBorder_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        ExitPinPasswordBox.Focus(FocusState.Programmatic);
+        e.Handled = true;
+    }
+
+    private void ExitPinPasswordBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (PinErrorPanel.Visibility != Visibility.Visible)
+        {
+            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
+        }
+    }
+
+    private void ExitPinPasswordBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (PinErrorPanel.Visibility != Visibility.Visible)
+        {
+            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+        }
     }
 
     private void AuthorizePin_Click(object sender, RoutedEventArgs e)
@@ -1692,7 +2122,7 @@ public sealed partial class MainPage : Page
         {
             PinErrorPanel.Visibility = Visibility.Collapsed;
             PinErrorMessage.Visibility = Visibility.Collapsed;
-            ExitPinPasswordBox.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246));
         }
     }
 
@@ -1739,11 +2169,7 @@ public sealed partial class MainPage : Page
             try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "boot.log"), $"[{DateTime.UtcNow:O}] [MainPage] Invigilator PIN verified ({enteredPin}). Shell exiting...\n"); } catch { }
             try { _auditLogger?.Log(EventType.EXAM_COMPLETED, "EXIT", $"Invigilator PIN verified ({enteredPin}). Shell exiting."); } catch { }
 
-            // 3. Uninstall unmanaged low-level keyboard hook immediately
-            try { _keyboardHook?.UninstallHook(); } catch { }
-
-            // 4. Dispose background network engine, tab workers, security watchdog & audit logger
-            try { _istClockTimer?.Stop(); } catch { }
+            // 3. Dispose background network engine, tab workers, security watchdog & audit logger
             try { _tabWorkerManager?.StopAll(); } catch { }
             try { _tabWorkerManager?.Dispose(); } catch { }
             try { _securityWatchdog?.Stop(); } catch { }
@@ -1752,14 +2178,14 @@ public sealed partial class MainPage : Page
             try { _networkMonitor?.Dispose(); } catch { }
             try { _auditLogger?.Dispose(); } catch { }
 
-            // 5. Completely terminate application and process tree (guarantees no background zombie remains)
+            // 4. Restore system touchpad/keyboard/GameDVR locks and terminate cleanly
             App.ExitCompletely();
         }
         else
         {
             PinErrorPanel.Visibility = Visibility.Visible;
             PinErrorMessage.Visibility = Visibility.Visible;
-            ExitPinPasswordBox.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
             ExitPinPasswordBox.SelectAll();
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
             _auditLogger?.Log(EventType.SECURITY_VIOLATION, "PIN_REJECTED", $"Invalid invigilator PIN entered: {enteredPin}");
@@ -1771,7 +2197,7 @@ public sealed partial class MainPage : Page
         PinModalOverlay.Visibility = Visibility.Collapsed;
         PinErrorPanel.Visibility = Visibility.Collapsed;
         PinErrorMessage.Visibility = Visibility.Collapsed;
-        ExitPinPasswordBox.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
         ExitPinPasswordBox.Password = string.Empty;
     }
 
@@ -1900,9 +2326,7 @@ public sealed partial class MainPage : Page
 
             _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate logged out. Google session cleared.");
 
-            // Uninstall security hooks before navigating away
-            try { _istClockTimer?.Stop(); } catch { }
-            try { _keyboardHook?.UninstallHook(); } catch { }
+            // Stop assessment workers before returning to LaunchPage (MainWindow retains global lockdown until exit)
             try { _tabWorkerManager?.StopAll(); } catch { }
             try { _tabWorkerManager?.Dispose(); } catch { }
             try { _securityWatchdog?.Stop(); } catch { }
@@ -1924,12 +2348,32 @@ public sealed partial class MainPage : Page
     // Blocked URL Overlay
     // ═══════════════════════════════════════════════════════════
 
-    private async void ShowBlockedUrlOverlay()
+    private void ShowBlockedUrlOverlay(string? blockedTarget = null)
     {
+        string displayTarget = string.Empty;
+        if (!string.IsNullOrWhiteSpace(blockedTarget))
+        {
+            if (Uri.TryCreate(blockedTarget.Trim(), UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                displayTarget = uri.Host;
+            }
+            else
+            {
+                displayTarget = blockedTarget.Trim();
+            }
+
+            if (displayTarget.Length > 48)
+            {
+                displayTarget = displayTarget[..45] + "...";
+            }
+        }
+
+        BlockedUrlHostText.Text = !string.IsNullOrWhiteSpace(displayTarget)
+            ? $"{displayTarget} is not permitted during this assessment."
+            : "This website is not permitted during your assessment.";
+
         BlockedUrlOverlay.Visibility = Visibility.Visible;
-        // Auto-dismiss after 3 seconds
-        await Task.Delay(3000);
-        BlockedUrlOverlay.Visibility = Visibility.Collapsed;
+        BlockedGoBackButton.Focus(FocusState.Programmatic);
     }
 
     // Developer Simulator Actions

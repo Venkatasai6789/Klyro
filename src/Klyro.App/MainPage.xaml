@@ -10,213 +10,1077 @@
     RequestedTheme="Dark"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Semantic Surface & Border Tokens -->
+        <SolidColorBrush x:Key="OverlayCardSurfaceBrush" Color="#111827" />
+        <SolidColorBrush x:Key="OverlayElevatedSurfaceBrush" Color="#162033" />
+        <SolidColorBrush x:Key="OverlayInputSurfaceBrush" Color="#0B0F17" />
+        <SolidColorBrush x:Key="OverlayHairlineBorderBrush" Color="#1E293B" />
+        <SolidColorBrush x:Key="OverlayHoverBorderBrush" Color="#2B3F66" />
+        <SolidColorBrush x:Key="OverlayFocusBorderBrush" Color="#3B82F6" />
+
+        <!-- Minimal Ghost Icon Button (Header Left Navigation: Back, Forward, Refresh, Home) -->
+        <Style x:Key="ToolbarIconButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#162033" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.35" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dynamic-Brush Safe Button Template (Tabs, Wi-Fi Pill, Profile Avatar) -->
+        <Style x:Key="DynamicSurfaceButtonStyle" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateOverlay.Opacity" Value="0.06" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateOverlay.Opacity" Value="0.11" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="#FFFFFF"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Opacity="0"
+                                        IsHitTestVisible="False" />
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Hero Pill Search CTA Button (Klyro Royal Blue) -->
+        <Style x:Key="HeroSearchButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#0066FF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#2563EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="19" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="MinWidth" Value="102" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#1A75FF" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#3B82F6" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#0052CC" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#1D4ED8" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="Center"
+                                              VerticalContentAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Allowed Portal Tile Style (Clean Reference Proportion + Klyro Midnight Surface) -->
+        <Style x:Key="PortalTileButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="168" />
+            <Setter Property="Height" Value="104" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="#111827" />
+            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#162033" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#2B3F66" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#0E1525" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#38BDF8" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="Stretch"
+                                              VerticalContentAlignment="Stretch" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Pill Primary CTA Button (Modal Actions: Go Back, Connect) -->
+        <Style x:Key="PillPrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="24,0" />
+            <Setter Property="Background" Value="#0066FF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#2563EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#1A75FF" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#3B82F6" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#0052CC" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#1D4ED8" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Pill Secondary CTA Button (Cancel / Neutral Modal Actions) -->
+        <Style x:Key="PillSecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="20,0" />
+            <Setter Property="Background" Value="#162033" />
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#2B3F66" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#0F172A" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#334155" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Pill Danger CTA Button (Exit Authorization) -->
+        <Style x:Key="PillDangerButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="20,0" />
+            <Setter Property="Background" Value="#DC2626" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#EF4444" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#FCA5A5" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#EF4444" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#F87171" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#B91C1C" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="#DC2626" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact Pill Button (Scan, Connect, Inline Actions) -->
+        <Style x:Key="CompactPillButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Background" Value="#162033" />
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateOverlay.Opacity" Value="0.08" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="StateOverlay.Opacity" Value="0.14" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="#FFFFFF"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Opacity="0"
+                                        IsHitTestVisible="False" />
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Full-Width Left-Aligned Popover Menu Row -->
+        <Style x:Key="MenuRowButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="42" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#162033" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Margin="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clean Vertically-Centered Pill PasswordBox (for Proctor PIN & Wi-Fi Password) -->
+        <Style x:Key="CleanPillPasswordBoxStyle" TargetType="PasswordBox">
+            <Setter Property="Foreground" Value="#F8FAFC" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="SelectionHighlightColor" Value="#2563EB" />
+            <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="ContextFlyout" Value="{StaticResource TextControlCommandBarContextFlyout}" />
+            <Setter Property="SelectionFlyout" Value="{StaticResource TextControlCommandBarSelectionFlyout}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Grid>
+                            <Grid.Resources>
+                                <Style x:Key="PillRevealButtonStyle" TargetType="ToggleButton">
+                                    <Setter Property="MinWidth" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Grid x:Name="ButtonLayoutGrid"
+                                                      Background="Transparent"
+                                                      BorderThickness="0"
+                                                      CornerRadius="{TemplateBinding CornerRadius}">
+                                                    <VisualStateManager.VisualStateGroups>
+                                                        <VisualStateGroup x:Name="CommonStates">
+                                                            <VisualState x:Name="Normal" />
+                                                            <VisualState x:Name="Indeterminate" />
+                                                            <VisualState x:Name="PointerOver">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="Pressed">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="Checked" />
+                                                            <VisualState x:Name="IndeterminatePointerOver">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="CheckedPointerOver">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="CheckedPressed">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="IndeterminatePressed">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                            <VisualState x:Name="Disabled">
+                                                                <VisualState.Setters>
+                                                                    <Setter Target="ButtonLayoutGrid.Opacity" Value="0" />
+                                                                </VisualState.Setters>
+                                                            </VisualState>
+                                                        </VisualStateGroup>
+                                                    </VisualStateManager.VisualStateGroups>
+                                                    <TextBlock x:Name="GlyphElement"
+                                                               Foreground="#94A3B8"
+                                                               VerticalAlignment="Center"
+                                                               HorizontalAlignment="Center"
+                                                               FontStyle="Normal"
+                                                               FontSize="13"
+                                                               Text="&#xF78D;"
+                                                               FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                               IsTextScaleFactorEnabled="False"
+                                                               AutomationProperties.AccessibilityView="Raw" />
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Grid.Resources>
+
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="ContentElement.Foreground" Value="#64748B" />
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#475569" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#94A3B8" />
+                                            <Setter Target="ContentElement.Foreground" Value="#FFFFFF" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Focused">
+                                        <VisualState.Setters>
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#64748B" />
+                                            <Setter Target="ContentElement.Foreground" Value="#FFFFFF" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="ButtonStates">
+                                    <VisualState x:Name="ButtonVisible">
+                                        <VisualState.Setters>
+                                            <Setter Target="RevealButton.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ButtonCollapsed" />
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ContentPresenter x:Name="HeaderContentPresenter"
+                                              Grid.Row="0"
+                                              Grid.Column="0"
+                                              Grid.ColumnSpan="2"
+                                              Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              Visibility="Collapsed"
+                                              x:DeferLoadStrategy="Lazy" />
+                            <Border x:Name="BorderElement"
+                                    Grid.Row="1"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="2"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    MinWidth="0"
+                                    MinHeight="0" />
+                            <ScrollViewer x:Name="ContentElement"
+                                          Grid.Row="1"
+                                          Grid.Column="0"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+                                          HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                          VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
+                                          VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                          IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+                                          IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
+                                          Margin="0"
+                                          Padding="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center"
+                                          VerticalContentAlignment="Center"
+                                          IsTabStop="False"
+                                          ZoomMode="Disabled"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock x:Name="PlaceholderTextContentPresenter"
+                                       Grid.Row="1"
+                                       Grid.Column="0"
+                                       Foreground="#64748B"
+                                       Margin="0"
+                                       Padding="{TemplateBinding Padding}"
+                                       FontFamily="{TemplateBinding FontFamily}"
+                                       FontSize="{TemplateBinding FontSize}"
+                                       Text="{TemplateBinding PlaceholderText}"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False" />
+                            <ToggleButton x:Name="RevealButton"
+                                          Grid.Row="1"
+                                          Grid.Column="1"
+                                          Style="{StaticResource PillRevealButtonStyle}"
+                                          IsTabStop="False"
+                                          Visibility="Collapsed"
+                                          Margin="4,-6,0,-6"
+                                          VerticalAlignment="Center"
+                                          Width="30"
+                                          Height="30"
+                                          CornerRadius="15" />
+                            <ContentPresenter x:Name="DescriptionPresenter"
+                                              Grid.Row="2"
+                                              Grid.Column="0"
+                                              Grid.ColumnSpan="2"
+                                              Content="{TemplateBinding Description}"
+                                              AutomationProperties.AccessibilityView="Raw"
+                                              x:Load="False" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
     <Grid x:Name="RootGrid" Background="#0B0F17">
         <Grid.RowDefinitions>
-            <!-- Browser Chrome: Tab Strip (Row 0) + Navigation Toolbar (Row 1) -->
+            <!-- Browser Chrome: Tab Strip (Row 0a) + Navigation Toolbar (Row 0b) -->
             <RowDefinition Height="Auto" />
-            <!-- Assessment / Content area -->
+            <!-- Primary Content / Assessment Home Area (Edge-to-Edge) -->
             <RowDefinition Height="*" />
-            <!-- Status bar (32px) -->
-            <RowDefinition Height="32" />
         </Grid.RowDefinitions>
 
         <!-- ═══════════════════════════════════════════════════════════════ -->
         <!-- BROWSER CHROME (Tab Row + Navigation Toolbar)                   -->
         <!-- ═══════════════════════════════════════════════════════════════ -->
         <StackPanel Grid.Row="0">
-            <!-- Row 1: Browser Tab Strip (Height 38px) -->
-            <Grid Height="38" Background="#070A11" BorderBrush="#162032" BorderThickness="0,0,0,1" Padding="14,4,14,0">
+            <!-- Row 0a: Full-Height Attached Browser Tabs Strip (Zero Top/Left Space, 12px Top Radius, 0px Bottom Radius) -->
+            <Grid Height="40" Background="#070A11" Canvas.ZIndex="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Brand Emblem + Tabs Strip -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
-                    <!-- Brand Icon -->
-                    <Border Width="24" Height="24" CornerRadius="12" Background="#131B2E" BorderBrush="#253554" BorderThickness="1" Margin="0,0,6,4" VerticalAlignment="Center">
-                        <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                <!-- Base Hairline Across Empty Strip (Seamlessly covered beneath active tab) -->
+                <Border Grid.ColumnSpan="2"
+                        VerticalAlignment="Bottom"
+                        Height="1"
+                        Background="#162032"
+                        IsHitTestVisible="False" />
 
-                    <!-- Tab 1: Single Assessment Tab (Assessment Home / CodeChef) -->
+                <!-- Tabs Strip: Flush Top & Left (Zero Gap Above Tabs & Zero Gap Between Tabs) -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch" Margin="0">
+                    <!-- Tab 1: Assessment Home / Active Platform -->
                     <Button x:Name="TabAssessmentButton"
+                            Style="{StaticResource DynamicSurfaceButtonStyle}"
                             Click="TabAssessment_Click"
                             ToolTipService.ToolTip="Switch to Assessment View"
-                            Height="34"
-                            Padding="12,0"
-                            CornerRadius="8,8,0,0"
+                            AutomationProperties.Name="Assessment Home Tab"
+                            MinWidth="216"
+                            Height="40"
+                            VerticalAlignment="Stretch"
+                            Padding="20,0"
+                            HorizontalContentAlignment="Left"
+                            CornerRadius="12,12,0,0"
                             Background="#0B0F17"
                             BorderBrush="#1E293B"
                             BorderThickness="1,1,1,0">
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
-                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                            <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- Tab 2: Campus Wi-Fi Portal Tab (Active in Background) -->
-                    <Button x:Name="TabWifiPortalButton"
-                            Click="TabWifiPortal_Click"
-                            ToolTipService.ToolTip="Switch to Campus Wi-Fi Portal (Kept active in background)"
-                            Height="34"
-                            Padding="12,0"
-                            CornerRadius="8,8,0,0"
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            BorderThickness="1,1,1,0">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon x:Name="TabWifiIcon" Glyph="&#xE701;" FontSize="11" Foreground="#10B981" VerticalAlignment="Center" />
-                            <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <Border x:Name="WifiTabBadge" Background="#062E16" BorderBrush="#10B981" BorderThickness="1" CornerRadius="10" Padding="6,2" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                    <Ellipse x:Name="WifiTabDot" Width="5" Height="5" Fill="#10B981" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="WifiTabBadgeText" Text="Active in BG" FontSize="9.5" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                    <!-- Tab 2: Campus Wi-Fi Portal Tab (Smooth Continuous Rotating Gradient Border Glow) -->
+                    <Grid VerticalAlignment="Stretch" Canvas.ZIndex="3">
+                        <Button x:Name="TabWifiPortalButton"
+                                Style="{StaticResource DynamicSurfaceButtonStyle}"
+                                Click="TabWifiPortal_Click"
+                                ToolTipService.ToolTip="Campus Wi-Fi • Active in background"
+                                AutomationProperties.Name="Campus Wi-Fi Tab"
+                                MinWidth="204"
+                                Height="40"
+                                VerticalAlignment="Stretch"
+                                Padding="20,0"
+                                HorizontalContentAlignment="Left"
+                                CornerRadius="12,12,0,0"
+                                Background="#0A1819"
+                                BorderBrush="#133429"
+                                BorderThickness="1,1,1,0">
+                            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                <ContentControl x:Name="TabWifiIconHost"
+                                                Width="16" Height="16"
+                                                IsTabStop="False"
+                                                VerticalAlignment="Center"
+                                                HorizontalContentAlignment="Center"
+                                                VerticalContentAlignment="Center" />
+                                <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="12.5" FontWeight="SemiBold" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
 
-                <!-- Right Institutional Tag (No minimize, maximize, or close buttons) -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,4,4">
-                    <Border Background="#162238" BorderBrush="#253554" BorderThickness="1" CornerRadius="6" Padding="6,2">
-                        <TextBlock Text="SECURE EXAM KIOSK" FontSize="9" FontWeight="Bold" Foreground="#38BDF8" CharacterSpacing="20" />
-                    </Border>
+                        <!-- Soft Outer Ambient Gradient Halo (Unclipped Left/Right/Top, Smooth Falloff) -->
+                        <Border x:Name="WifiTabHaloBorder"
+                                CornerRadius="13,13,0,0"
+                                BorderThickness="2.5,2.5,2.5,0"
+                                Margin="-1,0,-1,0"
+                                Opacity="0.30"
+                                IsHitTestVisible="False">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush x:Name="WifiHaloBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <LinearGradientBrush.RelativeTransform>
+                                        <RotateTransform x:Name="WifiHaloRotate" CenterX="0.5" CenterY="0.5" Angle="0" />
+                                    </LinearGradientBrush.RelativeTransform>
+                                    <GradientStop Color="#0010B981" Offset="0.00" />
+                                    <GradientStop Color="#1410B981" Offset="0.62" />
+                                    <GradientStop Color="#9010B981" Offset="0.85" />
+                                    <GradientStop Color="#F56EE7B7" Offset="1.00" />
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                        </Border>
+
+                        <!-- Crisp Primary Perimeter Light Sweep Along Exact 12,12,0,0 Tab Border -->
+                        <Border x:Name="WifiTabCoreBorder"
+                                CornerRadius="12,12,0,0"
+                                BorderThickness="1.5"
+                                Opacity="0.95"
+                                IsHitTestVisible="False">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush x:Name="WifiCoreBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <LinearGradientBrush.RelativeTransform>
+                                        <RotateTransform x:Name="WifiCoreRotate" CenterX="0.5" CenterY="0.5" Angle="0" />
+                                    </LinearGradientBrush.RelativeTransform>
+                                    <GradientStop Color="#1610B981" Offset="0.00" />
+                                    <GradientStop Color="#2210B981" Offset="0.52" />
+                                    <GradientStop Color="#6610B981" Offset="0.76" />
+                                    <GradientStop Color="#D034D399" Offset="0.90" />
+                                    <GradientStop Color="#FF86EFAC" Offset="1.00" />
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </Grid>
 
-            <!-- Row 2: Navigation Toolbar & Search Bar (Height 48px) -->
-            <Grid Height="48" Background="#0B0F17" BorderBrush="#162032" BorderThickness="0,0,0,1" Padding="14,0">
+            <!-- Row 0b: Navigation Toolbar & Enlarged Capsule Address Bar (Height 56px) -->
+            <Grid Height="56" Background="#0B0F17" BorderBrush="#162032" BorderThickness="0,0,0,1" Padding="16,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Navigation Action Buttons (Back, Forward, Refresh, Home) -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <!-- Header Left: Back, Forward, Refresh, Home (Enlarged 18x18 Unified 1.75px Vector Icons) -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button x:Name="NavBackButton"
-                            ToolTipService.ToolTip="Back (Return to Assessment Home if at start)"
+                            Style="{StaticResource ToolbarIconButtonStyle}"
+                            ToolTipService.ToolTip="Back"
+                            AutomationProperties.Name="Back"
                             Click="NavBack_Click"
-                            Width="32" Height="32" Padding="0"
-                            Background="Transparent" BorderThickness="0" CornerRadius="6">
-                        <FontIcon Glyph="&#xE72B;" FontSize="12" Foreground="#64748B" />
+                            IsEnabled="False">
+                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M19,12 H5 M11,6 L5,12 L11,18" />
+                            </Canvas>
+                        </Viewbox>
                     </Button>
                     <Button x:Name="NavForwardButton"
+                            Style="{StaticResource ToolbarIconButtonStyle}"
                             ToolTipService.ToolTip="Forward"
+                            AutomationProperties.Name="Forward"
                             Click="NavForward_Click"
-                            IsEnabled="False"
-                            Width="32" Height="32" Padding="0"
-                            Background="Transparent" BorderThickness="0" CornerRadius="6">
-                        <FontIcon Glyph="&#xE72A;" FontSize="12" Foreground="#64748B" />
+                            IsEnabled="False">
+                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M5,12 H19 M13,6 L19,12 L13,18" />
+                            </Canvas>
+                        </Viewbox>
                     </Button>
                     <Button x:Name="NavRefreshButton"
-                            ToolTipService.ToolTip="Reload Current View"
-                            Click="NavRefresh_Click"
-                            Width="32" Height="32" Padding="0"
-                            Background="Transparent" BorderThickness="0" CornerRadius="6">
-                        <FontIcon Glyph="&#xE72C;" FontSize="12" Foreground="#94A3B8" />
+                            Style="{StaticResource ToolbarIconButtonStyle}"
+                            ToolTipService.ToolTip="Reload"
+                            AutomationProperties.Name="Reload"
+                            Click="NavRefresh_Click">
+                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M20,12 A8,8 0 1 1 17.66,6.34 M20,4 V9 H15" />
+                            </Canvas>
+                        </Viewbox>
                     </Button>
-                    <Border Width="1" Height="16" Background="#1E293B" Margin="4,0" VerticalAlignment="Center" />
                     <Button x:Name="NavHomeButton"
-                            ToolTipService.ToolTip="Return to Assessment Home"
+                            Style="{StaticResource ToolbarIconButtonStyle}"
+                            ToolTipService.ToolTip="Assessment Home"
+                            AutomationProperties.Name="Home"
                             Click="NavHome_Click"
-                            Width="32" Height="32" Padding="0"
-                            Background="Transparent" BorderThickness="0" CornerRadius="6">
-                        <FontIcon Glyph="&#xE80F;" FontSize="13" Foreground="#38BDF8" />
+                            IsEnabled="False">
+                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M4.5,10.75 L12,4.5 L19.5,10.75 V18.5 C19.5,19.33 18.83,20 18,20 H14.5 V14.5 H9.5 V20 H6 C5.17,20 4.5,19.33 4.5,18.5 Z" />
+                            </Canvas>
+                        </Viewbox>
                     </Button>
                 </StackPanel>
 
-                <!-- Primary Toolbar Address / Search Bar -->
-                <Border Grid.Column="1"
-                        Background="#131B2E"
-                        BorderBrush="#253554"
+                <!-- Header Center: Enlarged Capsule Address / Search Bar (Height 40px, MaxWidth 760px) -->
+                <Border x:Name="ToolbarUrlBorder"
+                        Grid.Column="1"
+                        Background="#111827"
+                        BorderBrush="#1E293B"
                         BorderThickness="1"
-                        CornerRadius="8"
-                        Height="36"
-                        MaxWidth="720"
+                        CornerRadius="20"
+                        Height="40"
+                        MaxWidth="760"
                         HorizontalAlignment="Stretch"
-                        Margin="14,0"
-                        Padding="12,0,8,0">
+                        Margin="20,0"
+                        Padding="10,0,5,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Image Grid.Column="0"
+                               Source="ms-appx:///Assets/Klyro_Logo.png"
+                               Width="20" Height="20"
+                               Stretch="Uniform"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,10,0"
+                               AutomationProperties.AccessibilityView="Raw" />
                         <TextBox x:Name="CurrentUrlTextBox"
                                  Grid.Column="1"
                                  PlaceholderText="Search or enter an allowed URL"
                                  Text=""
-                                 FontSize="12"
-                                 FontFamily="Consolas"
-                                 Foreground="#FFFFFF"
+                                 FontSize="13.5"
+                                 Foreground="#F8FAFC"
                                  Background="Transparent"
                                  BorderThickness="0"
+                                 MinHeight="0"
                                  Padding="0"
                                  VerticalAlignment="Center"
-                                 KeyDown="CurrentUrlTextBox_KeyDown" />
+                                 VerticalContentAlignment="Center"
+                                 GotFocus="ToolbarUrlTextBox_GotFocus"
+                                 LostFocus="ToolbarUrlTextBox_LostFocus"
+                                 KeyDown="CurrentUrlTextBox_KeyDown">
+                            <TextBox.Resources>
+                                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#64748B" />
+                                <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#94A3B8" />
+                                <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#64748B" />
+                                <SolidColorBrush x:Key="TextControlForeground" Color="#F8FAFC" />
+                                <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FFFFFF" />
+                                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
+                            </TextBox.Resources>
+                        </TextBox>
                         <Button Grid.Column="2"
+                                Style="{StaticResource ToolbarIconButtonStyle}"
                                 Click="ToolbarGo_Click"
-                                ToolTipService.ToolTip="Go to URL"
-                                Width="26" Height="26" Padding="0"
-                                CornerRadius="4"
-                                Background="Transparent"
-                                BorderThickness="0"
+                                ToolTipService.ToolTip="Go to allowed URL"
+                                AutomationProperties.Name="Go to URL"
+                                Width="30" Height="30"
+                                CornerRadius="15"
                                 VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE72A;" FontSize="10" Foreground="#64748B" />
+                            <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Stroke="#94A3B8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Data="M5,12 H19 M13,6 L19,12 L13,18" />
+                                </Canvas>
+                            </Viewbox>
                         </Button>
                     </Grid>
                 </Border>
 
-                <!-- Right Header Controls: Wi-Fi Badge + Profile Icon -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                    <!-- Campus Wi-Fi Login Button (Visible when recovery portal is needed) -->
-                    <Button x:Name="WifiPortalButton" Click="WifiPortalButton_Click" Background="#162238" BorderBrush="#253554" BorderThickness="1" Padding="10,5" CornerRadius="8" VerticalAlignment="Center" Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE701;" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
-                            <TextBlock Text="Campus Wi-Fi Login" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                <!-- Header Right: Wi-Fi Speed & Signal Switcher Pill + Candidate Profile Avatar -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                    <!-- Campus Wi-Fi Login Button (Visible only when recovery portal is needed) -->
+                    <Button x:Name="WifiPortalButton"
+                            Style="{StaticResource DynamicSurfaceButtonStyle}"
+                            Click="WifiPortalButton_Click"
+                            Background="#162238"
+                            BorderBrush="#253554"
+                            BorderThickness="1"
+                            Padding="14,5"
+                            Height="38"
+                            CornerRadius="19"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Stroke="#38BDF8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M3.37,9.87 A12.2,12.2 0 0 1 20.63,9.87 M6.06,12.56 A8.4,8.4 0 0 1 17.94,12.56 M8.75,15.25 A4.6,4.6 0 0 1 15.25,15.25" />
+                                    <Ellipse Canvas.Left="10.7" Canvas.Top="17.2" Width="2.6" Height="2.6" Fill="#38BDF8" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Campus Wi-Fi Login" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- Network Quality & Latency Badge -->
+                    <!-- Unified Network Speed & Signal Switcher Pill -->
                     <Button x:Name="NetworkQualityButton"
+                            Style="{StaticResource DynamicSurfaceButtonStyle}"
                             Click="NetworkQualityButton_Click"
-                            ToolTipService.ToolTip="Wi-Fi Signal &amp; Latency • Click to manage Wi-Fi"
+                            ToolTipService.ToolTip="Wi-Fi Signal &amp; Speed • Click to switch network"
+                            AutomationProperties.Name="Wi-Fi Network Signal and Speed"
                             Padding="0"
                             Background="Transparent"
                             BorderThickness="0"
-                            CornerRadius="8">
-                        <Border x:Name="NetworkQualityBadge" Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="8" Padding="10,6" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <FontIcon x:Name="WifiSignalIcon" Glyph="&#xE701;" FontSize="12" Foreground="#10B981" VerticalAlignment="Center" />
-                                <TextBlock x:Name="WifiSignalTextBlock" Text="--%" FontSize="11.5" FontWeight="Bold" Foreground="#E6EDF3" VerticalAlignment="Center" />
-                                <TextBlock Text="•" FontSize="10" Foreground="#475569" VerticalAlignment="Center" />
-                                <TextBlock x:Name="PingTextBlock" Text="-- ms" FontFamily="Consolas" FontSize="11.5" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" />
-                                <FontIcon Glyph="&#xE70D;" FontSize="8" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,0,0" />
+                            CornerRadius="19">
+                        <Border x:Name="NetworkQualityBadge"
+                                Background="#111827"
+                                BorderBrush="#1E293B"
+                                BorderThickness="1"
+                                CornerRadius="19"
+                                Height="38"
+                                Padding="14,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                <ContentControl x:Name="ToolbarWifiIconHost"
+                                                Width="16" Height="16"
+                                                IsTabStop="False"
+                                                VerticalAlignment="Center"
+                                                HorizontalContentAlignment="Center"
+                                                VerticalContentAlignment="Center" />
+                                <TextBlock x:Name="WifiSignalTextBlock" Text="--%" FontSize="12.5" FontWeight="SemiBold" Foreground="#E2E8F0" VerticalAlignment="Center" />
+                                <TextBlock Text="•" FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
+                                <TextBlock x:Name="PingTextBlock" Text="-- ms" FontSize="12.5" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center" />
+                                <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="2,1,0,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Stroke="#64748B" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M6.5,9.5 L12,15 L17.5,9.5" />
+                                    </Canvas>
+                                </Viewbox>
                             </StackPanel>
                         </Border>
                     </Button>
 
                     <!-- Profile Avatar Icon -->
                     <Button x:Name="ProfileButton"
+                            Style="{StaticResource DynamicSurfaceButtonStyle}"
                             Click="ProfileButton_Click"
                             ToolTipService.ToolTip="Candidate Profile &amp; Exit Options"
+                            AutomationProperties.Name="Candidate Profile"
                             Padding="0"
                             Background="Transparent"
                             BorderThickness="0"
-                            CornerRadius="17"
-                            Width="34" Height="34"
+                            CornerRadius="18"
+                            Width="36" Height="36"
                             VerticalAlignment="Center">
-                        <Grid Width="34" Height="34">
+                        <Grid Width="36" Height="36">
                             <!-- Initials Circle -->
-                            <Ellipse x:Name="ProfileInitialsCircle" Width="34" Height="34" Fill="#162238" Stroke="#253554" StrokeThickness="1.5" />
-                            <TextBlock x:Name="ProfileInitialsText" Text="GU" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Ellipse x:Name="ProfileInitialsCircle" Width="36" Height="36" Fill="#162238" Stroke="#253554" StrokeThickness="1.5" />
+                            <TextBlock x:Name="ProfileInitialsText" Text="GU" FontSize="12.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
                             <!-- Photo Circle (if Google photo loads) -->
-                            <Ellipse x:Name="ProfilePhotoCircle" Width="34" Height="34" Visibility="Collapsed">
+                            <Ellipse x:Name="ProfilePhotoCircle" Width="36" Height="36" Visibility="Collapsed">
                                 <Ellipse.Fill>
                                     <ImageBrush x:Name="ProfilePhotoBrush" Stretch="UniformToFill" />
                                 </Ellipse.Fill>
@@ -229,7 +1093,7 @@
                     </Button>
 
                     <!-- Dev-mode Simulator Toggle -->
-                    <Button x:Name="SimulatorToggleButton" Content="Simulator" FontSize="11" Click="SimulatorToggle_Click" Visibility="Collapsed" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    <Button x:Name="SimulatorToggleButton" Content="Simulator" FontSize="11" Click="SimulatorToggle_Click" Visibility="Collapsed" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
 
@@ -241,175 +1105,224 @@
         <!-- PRIMARY ASSESSMENT VIEW AREA & HOME PAGE                       -->
         <!-- ═══════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="1">
-            <!-- Primary Assessment WebView2 (CodeChef runs here, Collapsed by default until launched) -->
+            <!-- Primary Assessment WebView2 (Collapsed on Home until a portal is launched) -->
             <WebView2 x:Name="ExamWebView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" />
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- BROWSER HOME PAGE (Assessment Home Screen Overlay)          -->
+            <!-- BROWSER HOME PAGE (Minimal Reference-Aligned Home Screen)   -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="ExamHomePageOverlay" Background="#0B0F17" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Visible" Canvas.ZIndex="10">
-                <!-- Ambient Glow Decoration -->
-                <Ellipse Width="720" Height="720" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-40,0,0" IsHitTestVisible="False">
+                <!-- Subtle Single Ambient Center Glow -->
+                <Ellipse Width="640" Height="640" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-60,0,0" IsHitTestVisible="False">
                     <Ellipse.Fill>
                         <RadialGradientBrush>
-                            <GradientStop Color="#221075FE" Offset="0.0" />
-                            <GradientStop Color="#0A38BDF8" Offset="0.55" />
+                            <GradientStop Color="#141075FE" Offset="0.0" />
+                            <GradientStop Color="#0638BDF8" Offset="0.52" />
                             <GradientStop Color="#00000000" Offset="1.0" />
                         </RadialGradientBrush>
                     </Ellipse.Fill>
                 </Ellipse>
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="28" MaxWidth="820">
-                    <!-- Brand Emblem -->
-                    <Grid Width="96" Height="96" HorizontalAlignment="Center">
-                        <Border Width="96" Height="96" CornerRadius="48" Background="#0C1424" BorderBrush="#253554" BorderThickness="1.5" />
-                        <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="60" Height="60" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-24,0,0" MaxWidth="760">
+                    <!-- 1. Centered Klyro Brand Logo (Directly on Canvas, No Double Border Ring) -->
+                    <Image Source="ms-appx:///Assets/Klyro_Logo.png"
+                           Width="72" Height="72"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           AutomationProperties.Name="Klyro Logo" />
 
-                    <!-- Hero Title & Subtitle -->
-                    <StackPanel Spacing="6" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-                            <TextBlock Text="Ready for your" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                            <TextBlock Text="assessment" FontSize="32" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                    <!-- 2. Three Protection & Mode Indicators -->
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                Spacing="26"
+                                Margin="0,18,0,24">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xEA18;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <TextBlock Text="Protected Mode" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
                         </StackPanel>
-                        <TextBlock Text="Access only the websites approved for this assessment." FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE7F4;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <TextBlock Text="Distraction Free" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <TextBlock Text="Allowlist Enforced" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
 
-                    <!-- Hero Search / Address Bar (Border radius consistent with onboarding screen button design) -->
-                    <Border Width="660" Height="52" CornerRadius="10" Background="#131B2E" BorderBrush="#253554" BorderThickness="1.5" Padding="16,0,8,0">
+                    <!-- 3. Hero Pill Search Bar (Search Icon + Input + Royal Blue Search Button; Zero Image/Mic Icons) -->
+                    <Border x:Name="HomeSearchBarBorder"
+                            Width="620" Height="50"
+                            CornerRadius="25"
+                            Background="#111827"
+                            BorderBrush="#1E293B"
+                            BorderThickness="1.5"
+                            Padding="20,0,6,0"
+                            HorizontalAlignment="Center">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE721;" FontSize="15" Foreground="#64748B" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="#64748B" VerticalAlignment="Center" />
                             <TextBox x:Name="HomeSearchTextBox"
                                      Grid.Column="1"
                                      PlaceholderText="Search or enter an allowed URL"
                                      Background="Transparent"
                                      BorderThickness="0"
-                                     Foreground="#FFFFFF"
+                                     Foreground="#F8FAFC"
                                      FontSize="14"
+                                     MinHeight="0"
                                      Padding="12,0"
                                      VerticalAlignment="Center"
-                                     KeyDown="HomeSearchTextBox_KeyDown" />
+                                     VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="Search or enter an allowed URL"
+                                     GotFocus="HomeSearchTextBox_GotFocus"
+                                     LostFocus="HomeSearchTextBox_LostFocus"
+                                     KeyDown="HomeSearchTextBox_KeyDown">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#64748B" />
+                                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#94A3B8" />
+                                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#64748B" />
+                                    <SolidColorBrush x:Key="TextControlForeground" Color="#F8FAFC" />
+                                    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FFFFFF" />
+                                    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
+                                </TextBox.Resources>
+                            </TextBox>
                             <Button x:Name="HomeSearchGoButton"
                                     Grid.Column="2"
+                                    Style="{StaticResource HeroSearchButtonStyle}"
                                     Click="HomeSearchGo_Click"
-                                    ToolTipService.ToolTip="Go to website"
-                                    Width="42" Height="38"
-                                    CornerRadius="8"
-                                    Background="#0066FF"
-                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="Search allowed portals"
+                                    AutomationProperties.Name="Search"
                                     VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE72A;" FontSize="13" Foreground="#FFFFFF" />
+                                <TextBlock Text="Search" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
                             </Button>
                         </Grid>
                     </Border>
 
-                    <!-- Allowed Websites Section Header -->
-                    <StackPanel Spacing="16" Width="760" HorizontalAlignment="Center">
-                        <Grid Width="760">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Border Width="3.5" Height="18" Background="#38BDF8" CornerRadius="2" />
-                                <TextBlock Text="Allowed websites" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE946;" FontSize="11" Foreground="#64748B" />
-                                    <TextBlock Text="Only approved websites can be opened during this assessment." FontSize="12" Foreground="#64748B" />
-                                </StackPanel>
-                                <Border Background="#162238" BorderBrush="#253554" BorderThickness="1" CornerRadius="8" Padding="10,3">
-                                    <TextBlock Text="2 websites approved" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" />
+                    <!-- 4. Allowed Websites Portal Tiles (Logo + Website Name Only) -->
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="16"
+                                HorizontalAlignment="Center"
+                                Margin="0,36,0,0">
+                        <!-- CodeChef Tile -->
+                        <Button x:Name="CodeChefCardButton"
+                                Style="{StaticResource PortalTileButtonStyle}"
+                                Click="CodeChefCard_Click"
+                                ToolTipService.ToolTip="Open CodeChef"
+                                AutomationProperties.Name="CodeChef">
+                            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="42" Height="42" CornerRadius="12" Background="#1F1912" BorderBrush="#3D2B14" BorderThickness="1" HorizontalAlignment="Center">
+                                    <Viewbox Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="#F59E0B" Data="M6,13 C3.8,13 2.5,11.4 2.5,9.4 C2.5,7.5 3.9,6.0 5.7,5.8 C6.4,3.6 8.9,2.2 12,2.2 C15.1,2.2 17.6,3.6 18.3,5.8 C20.1,6.0 21.5,7.5 21.5,9.4 C21.5,11.4 20.2,13 18,13 L17.5,17.8 C17.4,18.5 16.8,19 16,19 L8,19 C7.2,19 6.6,18.5 6.5,17.8 Z" />
+                                            <Path Fill="#FCD34D" Data="M6.6,16.4 L17.4,16.4 L17.2,18.0 C17.1,18.6 16.7,19 16.0,19 L8.0,19 C7.3,19 6.9,18.6 6.8,18.0 Z" />
+                                            <Path Stroke="#1F1912" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9.5,10.5 L9.5,13.8 M14.5,10.5 L14.5,13.8" />
+                                        </Canvas>
+                                    </Viewbox>
                                 </Border>
+                                <TextBlock Text="CodeChef" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </Button>
 
-                        <!-- Allowed Websites Cards Container -->
-                        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Left">
-                            <!-- CodeChef Approved Website Card -->
-                            <Button x:Name="CodeChefCardButton"
-                                    Click="CodeChefCard_Click"
-                                    ToolTipService.ToolTip="Launch CodeChef Assessment"
-                                    Width="220" Height="150"
-                                    Padding="18,16"
-                                    CornerRadius="10"
-                                    Background="#131B2E"
-                                    BorderBrush="#253554"
-                                    BorderThickness="1.5">
-                                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <!-- Emblem -->
-                                        <Border Width="48" Height="48" CornerRadius="10" Background="#1E2A47" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE7BE;" FontSize="22" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <!-- Title & Domain -->
-                                        <StackPanel Spacing="2" HorizontalAlignment="Center">
-                                            <TextBlock Text="CodeChef" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                            <TextBlock Text="codechef.com" FontSize="11.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                        <!-- Status Badge -->
-                                        <Border Background="#062E16" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="6,2" HorizontalAlignment="Center">
-                                            <TextBlock Text="Approved Platform" FontSize="9.5" FontWeight="Bold" Foreground="#10B981" />
-                                        </Border>
-                                    </StackPanel>
-                                </Grid>
-                            </Button>
-
-                            <!-- Google Forms Approved Website Card -->
-                            <Button x:Name="GoogleFormCardButton"
-                                    Click="GoogleFormCard_Click"
-                                    ToolTipService.ToolTip="Launch Google Form Assessment"
-                                    Width="220" Height="150"
-                                    Padding="18,16"
-                                    CornerRadius="10"
-                                    Background="#131B2E"
-                                    BorderBrush="#253554"
-                                    BorderThickness="1.5">
-                                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <!-- Emblem -->
-                                        <Border Width="48" Height="48" CornerRadius="10" Background="#241838" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE8A5;" FontSize="22" Foreground="#A855F7" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <!-- Title & Domain -->
-                                        <StackPanel Spacing="2" HorizontalAlignment="Center">
-                                            <TextBlock Text="Google Forms" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                            <TextBlock Text="docs.google.com" FontSize="11.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                        <!-- Status Badge -->
-                                        <Border Background="#062E16" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="6,2" HorizontalAlignment="Center">
-                                            <TextBlock Text="Approved Form" FontSize="9.5" FontWeight="Bold" Foreground="#10B981" />
-                                        </Border>
-                                    </StackPanel>
-                                </Grid>
-                            </Button>
-                        </StackPanel>
+                        <!-- Google Forms Tile -->
+                        <Button x:Name="GoogleFormCardButton"
+                                Style="{StaticResource PortalTileButtonStyle}"
+                                Click="GoogleFormCard_Click"
+                                ToolTipService.ToolTip="Open Google Forms"
+                                AutomationProperties.Name="Google Forms">
+                            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="42" Height="42" CornerRadius="12" Background="#1C152B" BorderBrush="#352554" BorderThickness="1" HorizontalAlignment="Center">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="#7E57C2" Data="M6,2 C4.9,2 4,2.9 4,4 L4,20 C4,21.1 4.9,22 6,22 L18,22 C19.1,22 20,21.1 20,20 L20,8 L14,2 Z" />
+                                            <Path Fill="#B39DDB" Data="M14,2 L14,8 L20,8 Z" />
+                                            <Ellipse Canvas.Left="7.2" Canvas.Top="10.8" Width="1.8" Height="1.8" Fill="#FFFFFF" />
+                                            <Rectangle Canvas.Left="10.3" Canvas.Top="11.0" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
+                                            <Ellipse Canvas.Left="7.2" Canvas.Top="14.1" Width="1.8" Height="1.8" Fill="#FFFFFF" />
+                                            <Rectangle Canvas.Left="10.3" Canvas.Top="14.3" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
+                                            <Ellipse Canvas.Left="7.2" Canvas.Top="17.4" Width="1.8" Height="1.8" Fill="#FFFFFF" />
+                                            <Rectangle Canvas.Left="10.3" Canvas.Top="17.6" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Border>
+                                <TextBlock Text="Google Forms" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
             </Grid>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- BLOCKED URL OVERLAY — Clean Text, No Button                -->
+            <!-- BLOCKED URL OVERLAY — Shield-Lock Emblem + Pill Go Back     -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <Grid x:Name="BlockedUrlOverlay" Background="#E60B0F17" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30" Tapped="BlockedUrlOverlay_Tapped">
-                <Border Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="14" Width="440" Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center" Tapped="DialogContent_Tapped">
-                    <StackPanel Spacing="16" HorizontalAlignment="Center">
-                        <Border Width="56" Height="56" CornerRadius="28" Background="#26181A" BorderBrush="#7F1D1D" BorderThickness="1" HorizontalAlignment="Center">
-                            <FontIcon Glyph="&#xE72E;" FontSize="24" Foreground="#EF4444" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Grid x:Name="BlockedUrlOverlay" Background="#D9070A11" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30" Tapped="BlockedUrlOverlay_Tapped">
+                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        Width="400"
+                        Padding="28"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Tapped="DialogContent_Tapped">
+                    <StackPanel Spacing="18" HorizontalAlignment="Center">
+                        <!-- Custom Shield-Lock Vector Emblem -->
+                        <Border Width="52" Height="52"
+                                CornerRadius="26"
+                                Background="#251318"
+                                BorderBrush="#5C1D24"
+                                BorderThickness="1"
+                                HorizontalAlignment="Center">
+                            <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Fill="#1AEF4444" Stroke="#EF4444" StrokeThickness="1.75" StrokeLineJoin="Round"
+                                          Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
+                                    <Path Stroke="#FCA5A5" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M9.5,11.2 V9.4 C9.5,8.0 10.6,7.0 12,7.0 C13.4,7.0 14.5,8.0 14.5,9.4 V11.2" />
+                                    <Rectangle Canvas.Left="8.3" Canvas.Top="11.2" Width="7.4" Height="5.4" RadiusX="1.4" RadiusY="1.4" Fill="#EF4444" />
+                                    <Ellipse Canvas.Left="11.1" Canvas.Top="13.0" Width="1.8" Height="1.8" Fill="#1F1216" />
+                                </Canvas>
+                            </Viewbox>
                         </Border>
+
+                        <!-- Minimal Copy -->
                         <StackPanel Spacing="6" HorizontalAlignment="Center">
-                            <TextBlock Text="You don't have access to this website" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" TextAlignment="Center" />
-                            <TextBlock Text="Contact admin" FontSize="13" Foreground="#94A3B8" HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock Text="Website blocked"
+                                       FontSize="17"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center" />
+                            <TextBlock x:Name="BlockedUrlHostText"
+                                       Text="This website is not permitted during your assessment."
+                                       FontSize="13"
+                                       LineHeight="19"
+                                       Foreground="#94A3B8"
+                                       TextWrapping="Wrap"
+                                       MaxWidth="320"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center" />
                         </StackPanel>
+
+                        <!-- Pill Primary Go Back Action -->
+                        <Button x:Name="BlockedGoBackButton"
+                                Style="{StaticResource PillPrimaryButtonStyle}"
+                                Click="BlockedGoBackButton_Click"
+                                MinWidth="148"
+                                HorizontalAlignment="Center"
+                                AutomationProperties.Name="Go back"
+                                Content="Go back" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -622,10 +1535,20 @@
             </Grid>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- GNOME-STYLE EXPANDABLE WI-FI DROPDOWN                      -->
+            <!-- WI-FI NETWORKS POPOVER (Deduplicated + Vector Signal Bars)  -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="WifiDropdownOverlay" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="45" Tapped="WifiDropdownOverlay_Tapped">
-                <Border Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="14" Width="380" MaxHeight="540" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,70,0" Padding="18" Tapped="DialogContent_Tapped">
+                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        Width="372"
+                        MaxHeight="540"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="0,6,72,0"
+                        Padding="18"
+                        Tapped="DialogContent_Tapped">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -635,69 +1558,146 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Header with Rescan -->
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <!-- Header with Pill Scan Button -->
+                        <Grid Grid.Row="0" Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE701;" FontSize="15" Foreground="#38BDF8" />
-                                <TextBlock Text="WI-FI NETWORKS" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" />
-                            </StackPanel>
-                            <Button x:Name="WifiRefreshButton" Grid.Column="1" Click="WifiRefresh_Click" ToolTipService.ToolTip="Rescan Networks" Height="30" Padding="10,0" CornerRadius="6" Background="#162238" BorderBrush="#253554" BorderThickness="1">
+                            <TextBlock Text="Wi-Fi" FontSize="15" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                            <Button x:Name="WifiRefreshButton"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CompactPillButtonStyle}"
+                                    Click="WifiRefresh_Click"
+                                    ToolTipService.ToolTip="Scan for nearby networks"
+                                    AutomationProperties.Name="Scan Wi-Fi networks">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE72C;" FontSize="11" Foreground="#38BDF8" />
-                                    <TextBlock Text="Scan" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                    <FontIcon Glyph="&#xE72C;" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                    <TextBlock Text="Scan" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </Grid>
 
-                        <!-- Connected Network Card -->
-                        <Border x:Name="WifiCurrentConnectedCard" Grid.Row="1" Background="#162238" BorderBrush="#253554" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+                        <!-- Active Connected Network Card -->
+                        <Border x:Name="WifiCurrentConnectedCard"
+                                Grid.Row="1"
+                                Background="{StaticResource OverlayElevatedSurfaceBrush}"
+                                BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="12,11"
+                                Margin="0,0,0,12">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="32" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE701;" FontSize="16" Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock x:Name="WifiCurrentSsidText" Text="Connected Wi-Fi" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock x:Name="WifiCurrentSignalText" Text="Signal: --%" FontSize="11" Foreground="#94A3B8" />
-                                        <TextBlock Text="•" FontSize="10" Foreground="#64748B" />
-                                        <TextBlock x:Name="WifiCurrentPingText" Text="Ping: -- ms" FontSize="11" Foreground="#10B981" />
-                                    </StackPanel>
+
+                                <!-- Dynamic 4-Arc Vector Signal Indicator -->
+                                <ContentControl x:Name="WifiCurrentSignalIconHost"
+                                                Grid.Column="0"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                IsTabStop="False">
+                                    <Viewbox Width="18" Height="18">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3.37,9.87 A12.2,12.2 0 0 1 20.63,9.87" />
+                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6.06,12.56 A8.4,8.4 0 0 1 17.94,12.56" />
+                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M8.75,15.25 A4.6,4.6 0 0 1 15.25,15.25" />
+                                            <Ellipse Canvas.Left="10.6" Canvas.Top="17.1" Width="2.8" Height="2.8" Fill="#10B981" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </ContentControl>
+
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <TextBlock x:Name="WifiCurrentSsidText" Text="Connected Wi-Fi" FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="WifiCurrentSignalText" Text="Connected • --%" FontSize="11.5" Foreground="#94A3B8" />
                                 </StackPanel>
-                                <Border Grid.Column="2" Background="#062E16" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                    <TextBlock Text="Connected" FontSize="10" FontWeight="Bold" Foreground="#10B981" />
+
+                                <!-- Concise Latency Status Pill -->
+                                <Border x:Name="WifiCurrentPingChip"
+                                        Grid.Column="2"
+                                        Background="#062E16"
+                                        BorderBrush="#14532D"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="9,4"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <Ellipse x:Name="WifiCurrentPingDot" Width="6" Height="6" Fill="#10B981" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="WifiCurrentPingText" Text="-- ms" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Border>
                             </Grid>
                         </Border>
 
-                        <!-- Connecting status banner -->
-                        <Border x:Name="WifiConnectingBanner" Grid.Row="2" Background="#162238" BorderBrush="#253554" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10" Visibility="Collapsed">
+                        <!-- Connecting Status Banner -->
+                        <Border x:Name="WifiConnectingBanner"
+                                Grid.Row="2"
+                                Background="{StaticResource OverlayElevatedSurfaceBrush}"
+                                BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="12,8"
+                                Margin="0,0,0,10"
+                                Visibility="Collapsed">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ProgressRing Width="16" Height="16" IsActive="True" />
-                                <TextBlock x:Name="WifiConnectingText" Text="Connecting..." FontSize="11.5" Foreground="#38BDF8" />
+                                <ProgressRing Width="16" Height="16" IsActive="True" Foreground="#38BDF8" />
+                                <TextBlock x:Name="WifiConnectingText" Text="Connecting..." FontSize="12" Foreground="#E2E8F0" />
                             </StackPanel>
                         </Border>
 
-                        <!-- Scrollable Networks List -->
-                        <ScrollViewer Grid.Row="3" MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="WifiNetworksListPanel" Spacing="6">
-                                <!-- Cards added dynamically -->
+                        <!-- Scrollable Available Networks List (Deduplicated) -->
+                        <ScrollViewer Grid.Row="3" MaxHeight="250" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="8">
+                                <TextBlock x:Name="WifiAvailableHeader"
+                                           Text="Available networks"
+                                           FontSize="11.5"
+                                           FontWeight="Medium"
+                                           Foreground="#64748B"
+                                           Margin="2,0,0,0"
+                                           Visibility="Collapsed" />
+                                <StackPanel x:Name="WifiNetworksListPanel" Spacing="8">
+                                    <!-- Non-connected network cards added dynamically -->
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
 
-                        <!-- Inline Password Card -->
-                        <StackPanel x:Name="WifiPasswordCard" Grid.Row="4" Margin="0,12,0,0" Spacing="8" Visibility="Collapsed">
-                            <TextBlock x:Name="WifiPasswordPromptText" Text="Enter Wi-Fi Password:" FontSize="12" FontWeight="SemiBold" Foreground="#E6EDF3" />
-                            <PasswordBox x:Name="WifiPasswordInput" PlaceholderText="Password" KeyDown="WifiPasswordInput_KeyDown" Background="#0F1219" Foreground="#FFFFFF" BorderBrush="#253554" CornerRadius="6" />
+                        <!-- Inline Password Prompt -->
+                        <StackPanel x:Name="WifiPasswordCard" Grid.Row="4" Margin="0,12,0,0" Spacing="10" Visibility="Collapsed">
+                            <TextBlock x:Name="WifiPasswordPromptText" Text="Enter network password" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                            <Border x:Name="WifiPasswordBorder"
+                                    Height="40"
+                                    CornerRadius="20"
+                                    Background="{StaticResource OverlayInputSurfaceBrush}"
+                                    BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                    BorderThickness="1.5"
+                                    Padding="16,0,5,0"
+                                    Tapped="WifiPasswordBorder_Tapped">
+                                <PasswordBox x:Name="WifiPasswordInput"
+                                             Style="{StaticResource CleanPillPasswordBoxStyle}"
+                                             PlaceholderText="Password"
+                                             FontSize="13"
+                                             PasswordRevealMode="Peek"
+                                             GotFocus="WifiPasswordInput_GotFocus"
+                                             LostFocus="WifiPasswordInput_LostFocus"
+                                             KeyDown="WifiPasswordInput_KeyDown" />
+                            </Border>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                <Button Content="Cancel" Click="WifiPasswordCancel_Click" FontSize="11.5" Background="#162238" Foreground="#94A3B8" CornerRadius="6" BorderThickness="0" />
-                                <Button Content="Connect" Click="WifiPasswordSubmit_Click" Style="{StaticResource AccentButtonStyle}" FontSize="11.5" Background="#0066FF" CornerRadius="6" BorderThickness="0" />
+                                <Button Content="Cancel"
+                                        Style="{StaticResource CompactPillButtonStyle}"
+                                        Click="WifiPasswordCancel_Click"
+                                        Height="32"
+                                        CornerRadius="16" />
+                                <Button Content="Connect"
+                                        Style="{StaticResource CompactPillButtonStyle}"
+                                        Click="WifiPasswordSubmit_Click"
+                                        Height="32"
+                                        CornerRadius="16"
+                                        Background="#0066FF"
+                                        BorderBrush="#2563EB"
+                                        Foreground="#FFFFFF" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -705,17 +1705,26 @@
             </Grid>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- GNOME-STYLE EXPANDABLE PROFILE DROPDOWN                    -->
+            <!-- PROFILE CARD POPOVER (Aligned Menu Rows + Minimal Labels)   -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="ProfileDropdownOverlay" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="46" Tapped="ProfileDropdownOverlay_Tapped">
-                <Border Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="14" Width="290" Padding="16" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,16,0" Tapped="DialogContent_Tapped">
-                    <StackPanel Spacing="12">
-                        <!-- User Card -->
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <Grid Width="42" Height="42" VerticalAlignment="Center">
-                                <Ellipse Width="42" Height="42" Fill="#162238" Stroke="#253554" StrokeThickness="1.5" />
-                                <TextBlock x:Name="DropdownInitialsText" Text="GU" FontSize="14" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <Ellipse x:Name="DropdownPhotoCircle" Width="42" Height="42" Visibility="Collapsed">
+                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        Width="276"
+                        Padding="14"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="0,6,16,0"
+                        Tapped="DialogContent_Tapped">
+                    <StackPanel Spacing="10">
+                        <!-- Candidate Identity Row -->
+                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="4,4,4,6">
+                            <Grid Width="40" Height="40" VerticalAlignment="Center">
+                                <Ellipse Width="40" Height="40" Fill="#162033" Stroke="#253554" StrokeThickness="1.5" />
+                                <TextBlock x:Name="DropdownInitialsText" Text="GU" FontSize="13.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse x:Name="DropdownPhotoCircle" Width="40" Height="40" Visibility="Collapsed">
                                     <Ellipse.Fill>
                                         <ImageBrush x:Name="DropdownPhotoBrush" Stretch="UniformToFill" />
                                     </Ellipse.Fill>
@@ -726,159 +1735,165 @@
                                 </Ellipse>
                             </Grid>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" />
-                                <TextBlock x:Name="DropdownEmail" Text="email@example.com" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" MaxWidth="188" />
+                                <TextBlock x:Name="DropdownEmail" Text="email@example.com" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="188" />
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1E293B" Margin="-4,0" />
+                        <Border Height="1" Background="#1E293B" />
 
-                        <!-- Logout Action -->
-                        <Button x:Name="LogoutButton" Click="LogoutButton_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="8,8" CornerRadius="6">
-                            <Grid HorizontalAlignment="Stretch">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE8AB;" FontSize="14" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                    <TextBlock Text="Logout" FontSize="13" FontWeight="SemiBold" Foreground="#CBD5E1" />
-                                    <TextBlock Text="Clear Google session &amp; sign in again" FontSize="10.5" Foreground="#64748B" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
+                        <!-- Left-Aligned Action Rows -->
+                        <StackPanel Spacing="4">
+                            <Button x:Name="LogoutButton"
+                                    Style="{StaticResource MenuRowButtonStyle}"
+                                    Click="LogoutButton_Click"
+                                    AutomationProperties.Name="Sign out">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Viewbox Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Stroke="#94A3B8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Data="M9,20 H5.5 C4.4,20 3.5,19.1 3.5,18 V6 C3.5,4.9 4.4,4 5.5,4 H9 M15.5,16.5 L20,12 L15.5,7.5 M20,12 H9" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Grid.Column="1" Text="Sign out" FontSize="13" FontWeight="Medium" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
 
-                        <!-- Exit Action (Requires PIN) -->
-                        <Button x:Name="ExitButton" Click="ExitExamButton_Click" HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="8,8" CornerRadius="6">
-                            <Grid HorizontalAlignment="Stretch">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE7E8;" FontSize="14" Foreground="#EF4444" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                    <TextBlock Text="Exit Assessment" FontSize="13" FontWeight="Bold" Foreground="#EF4444" />
-                                    <TextBlock Text="Requires Invigilator PIN" FontSize="10.5" Foreground="#94A3B8" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
+                            <Button x:Name="ExitButton"
+                                    Style="{StaticResource MenuRowButtonStyle}"
+                                    Click="ExitExamButton_Click"
+                                    AutomationProperties.Name="Exit assessment">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Viewbox Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Stroke="#EF4444" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M16.82,6.75 A7.5,7.5 0 1 1 7.18,6.75 M12,3.5 V11.5" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Grid.Column="1" Text="Exit assessment" FontSize="13" FontWeight="SemiBold" Foreground="#EF4444" VerticalAlignment="Center" />
+                                    <Border Grid.Column="2" Background="#251318" BorderBrush="#5C1D24" BorderThickness="1" CornerRadius="10" Padding="7,2" VerticalAlignment="Center">
+                                        <TextBlock Text="PIN" FontSize="10" FontWeight="SemiBold" Foreground="#FCA5A5" />
+                                    </Border>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Grid>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- INVIGILATOR EXIT PIN MODAL (Reusing & Elevating LaunchPage PIN UI) -->
+            <!-- INVIGILATOR AUTHORIZATION PIN MODAL (Minimal Pill Style)    -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="PinModalOverlay"
-                  Background="#E6050810"
+                  Background="#D9050810"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
                   Visibility="Collapsed"
                   Canvas.ZIndex="50"
                   Tapped="PinModalOverlay_Tapped"
                   KeyDown="PinModalOverlay_KeyDown">
-                <Border Width="430"
-                        Background="#131B2E"
-                        BorderBrush="#253554"
+                <Border Width="400"
+                        Background="{StaticResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         Padding="28"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Tapped="DialogContent_Tapped">
-                    <StackPanel Spacing="18">
-                        <!-- Header with Icon Badge, Titles & Dismiss Button -->
+                    <StackPanel Spacing="20">
+                        <!-- Minimal Header: Proctor Shield-Key Emblem + Title + Close -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Icon + Title Stack -->
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Width="42" Height="42" CornerRadius="10" Background="#1E2A47" BorderBrush="#2B3D63" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE72E;" FontSize="19" Foreground="#60A5FA" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border Width="44" Height="44"
+                                        CornerRadius="22"
+                                        Background="{StaticResource OverlayElevatedSurfaceBrush}"
+                                        BorderBrush="#253554"
+                                        BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="#1A38BDF8" Stroke="#38BDF8" StrokeThickness="1.75" StrokeLineJoin="Round"
+                                                  Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
+                                            <Ellipse Canvas.Left="9.6" Canvas.Top="7.0" Width="4.8" Height="4.8" Stroke="#93C5FD" StrokeThickness="1.65" />
+                                            <Path Stroke="#93C5FD" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Data="M12,11.8 V16.8 M12,14.6 H14.2 M12,16.5 H13.8" />
+                                        </Canvas>
+                                    </Viewbox>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="Invigilator Authorization" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF" />
-                                    <TextBlock Text="Exit Examination Session" FontSize="12" Foreground="#64748B" />
+                                    <TextBlock Text="Invigilator Authorization" FontSize="16.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="12.5" Foreground="#94A3B8" />
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Close / Dismiss (X) Button -->
                             <Button Grid.Column="1"
                                     x:Name="PinCloseButton"
+                                    Style="{StaticResource ToolbarIconButtonStyle}"
                                     Click="CancelPin_Click"
-                                    ToolTipService.ToolTip="Close and return to assessment (Esc)"
-                                    Width="32" Height="32"
-                                    Padding="0"
-                                    CornerRadius="6"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Top">
-                                <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="#64748B" />
+                                    ToolTipService.ToolTip="Close (Esc)"
+                                    AutomationProperties.Name="Close"
+                                    Width="30" Height="30"
+                                    CornerRadius="15"
+                                    VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="#94A3B8" />
                             </Button>
                         </Grid>
 
-                        <!-- Contextual Security Callout -->
-                        <Border Background="#0D1322"
-                                BorderBrush="#1C273C"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="12,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="#F59E0B" VerticalAlignment="Top" Margin="0,2,10,0" />
-                                <TextBlock Grid.Column="1"
-                                           Text="Exiting will terminate the secure testing kiosk and unlock workstation controls. Authorized proctor verification is required."
-                                           FontSize="12"
-                                           Foreground="#94A3B8"
-                                           TextWrapping="Wrap"
-                                           LineHeight="17" />
-                            </Grid>
-                        </Border>
+                        <!-- Aligned Pill PIN Input -->
+                        <StackPanel Spacing="8">
+                            <Border x:Name="PinInputBorder"
+                                    Height="44"
+                                    CornerRadius="22"
+                                    Background="{StaticResource OverlayInputSurfaceBrush}"
+                                    BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                    BorderThickness="1.5"
+                                    Padding="20,0,6,0"
+                                    Tapped="PinInputBorder_Tapped">
+                                <PasswordBox x:Name="ExitPinPasswordBox"
+                                             Style="{StaticResource CleanPillPasswordBoxStyle}"
+                                             PlaceholderText="Enter 6-digit PIN"
+                                             MaxLength="12"
+                                             FontSize="14"
+                                             PasswordRevealMode="Peek"
+                                             AutomationProperties.Name="Invigilator PIN"
+                                             GotFocus="ExitPinPasswordBox_GotFocus"
+                                             LostFocus="ExitPinPasswordBox_LostFocus"
+                                             PasswordChanged="ExitPinPasswordBox_PasswordChanged"
+                                             KeyDown="ExitPinPasswordBox_KeyDown" />
+                            </Border>
 
-                        <!-- PIN Input -->
-                        <StackPanel Spacing="6">
-                            <Grid>
-                                <TextBlock Text="Invigilator PIN" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" HorizontalAlignment="Left" />
-                                <TextBlock Text="Required" FontSize="11" Foreground="#64748B" HorizontalAlignment="Right" />
-                            </Grid>
-
-                            <PasswordBox x:Name="ExitPinPasswordBox"
-                                         PlaceholderText="Enter 6-digit invigilator PIN"
-                                         MaxLength="12"
-                                         Height="42"
-                                         CornerRadius="8"
-                                         Background="#0F1422"
-                                         BorderBrush="#1E293B"
-                                         BorderThickness="1"
-                                         Foreground="#FFFFFF"
-                                         PasswordRevealMode="Peek"
-                                         PasswordChanged="ExitPinPasswordBox_PasswordChanged"
-                                         KeyDown="ExitPinPasswordBox_KeyDown" />
-
-                            <!-- Rich Error Panel -->
+                            <!-- Inline Error Panel -->
                             <StackPanel x:Name="PinErrorPanel"
                                         Orientation="Horizontal"
                                         Spacing="6"
                                         Visibility="Collapsed"
-                                        Margin="0,2,0,0">
-                                <FontIcon Glyph="&#xEB90;" FontSize="13" Foreground="#EF4444" VerticalAlignment="Center" />
+                                        Margin="20,0,0,0">
+                                <Ellipse Width="6" Height="6" Fill="#EF4444" VerticalAlignment="Center" />
                                 <TextBlock x:Name="PinErrorMessage"
-                                           Text="Incorrect PIN. Please re-enter or contact chief superintendent."
+                                           Text="Incorrect PIN. Try again."
                                            FontSize="12"
                                            Foreground="#EF4444"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- Action Buttons -->
-                        <Grid Margin="0,6,0,0">
+                        <!-- Consistent Pill Action Buttons -->
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="12" />
@@ -887,31 +1902,26 @@
 
                             <Button Grid.Column="0"
                                     x:Name="CancelPinButton"
-                                    Content="Cancel &amp; Return"
+                                    Style="{StaticResource PillSecondaryButtonStyle}"
+                                    Content="Cancel"
                                     Click="CancelPin_Click"
-                                    Height="42"
                                     HorizontalAlignment="Stretch"
-                                    Background="#1E293B"
-                                    Foreground="#94A3B8"
-                                    FontWeight="SemiBold"
-                                    CornerRadius="8"
-                                    BorderThickness="0"
-                                    FontSize="13" />
+                                    AutomationProperties.Name="Cancel" />
 
                             <Button Grid.Column="2"
                                     x:Name="AuthorizePinButton"
+                                    Style="{StaticResource PillDangerButtonStyle}"
                                     Click="AuthorizePin_Click"
-                                    Height="42"
                                     HorizontalAlignment="Stretch"
-                                    Background="#DC2626"
-                                    Foreground="#FFFFFF"
-                                    FontWeight="SemiBold"
-                                    CornerRadius="8"
-                                    BorderThickness="0"
-                                    FontSize="13">
+                                    AutomationProperties.Name="Exit">
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE7E8;" FontSize="13" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                                    <TextBlock Text="Authorize &amp; Exit" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                    <Viewbox Width="14" Height="14" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Stroke="#FFFFFF" StrokeThickness="2.0" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M16.82,6.75 A7.5,7.5 0 1 1 7.18,6.75 M12,3.5 V11.5" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Exit" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -930,36 +1940,6 @@
                     <Button Content="Simulate CodeChef Outage" Click="SimChefDown_Click" HorizontalAlignment="Stretch" />
                 </StackPanel>
             </Border>
-        </Grid>
-
-        <!-- ═══════════════════════════════════════════════════════════════ -->
-        <!-- STATUS BAR / FOOTER (32px)                                      -->
-        <!-- ═══════════════════════════════════════════════════════════════ -->
-        <Grid Grid.Row="2" Height="32" Background="#070A11" BorderBrush="#162032" BorderThickness="0,1,0,0" Padding="16,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <!-- Left: Mode and security indicators -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Border Width="7" Height="7" CornerRadius="3.5" Background="#10B981" VerticalAlignment="Center" />
-                <TextBlock Text="Secure assessment mode active" FontSize="11.5" FontWeight="Medium" Foreground="#64748B" VerticalAlignment="Center" />
-                <Border Width="1" Height="12" Background="#1E293B" VerticalAlignment="Center" Margin="4,0" />
-                <TextBlock Text="Single assessment tab active" FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
-            </StackPanel>
-
-            <!-- Right: App branding + Live Indian Standard Time (IST) -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <TextBlock Text="Klyro Secure Assessment Browser" FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
-                <Border Width="1" Height="12" Background="#1E293B" VerticalAlignment="Center" />
-                <!-- IST Live Clock -->
-                <Border Background="#0C1424" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,3" VerticalAlignment="Center" ToolTipService.ToolTip="Indian Standard Time (UTC+05:30)">
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE823;" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
-                        <TextBlock x:Name="FooterIstTimeText" Text="--:--:-- IST" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
         </Grid>
     </Grid>
 
