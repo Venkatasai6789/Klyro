@@ -166,10 +166,9 @@ if ($Silent -or $NoGui) {
 } else {
     Write-Host "[3/3] Launching Klyro Setup Wizard GUI..." -ForegroundColor Green
     Write-Host "Displaying installation screens:" -ForegroundColor Gray
-    Write-Host "  - Screen 1: Terms & Conditions (EULA acceptance radio buttons)" -ForegroundColor Gray
-    Write-Host "  - Screen 2: Privilege detection, Scope, Destination & shortcut radial buttons" -ForegroundColor Gray
-    Write-Host "  - Screen 3: Ready to Install & live progress tracking" -ForegroundColor Gray
-    Write-Host "  - Screen 4: Installation complete & launch prompt" -ForegroundColor Gray
+    Write-Host "  - Screen 1: License Agreement & Terms of Use" -ForegroundColor Gray
+    Write-Host "  - Screen 2: Scope, Destination Folder, Desktop/Start Menu Shortcuts & Launch Options" -ForegroundColor Gray
+    Write-Host "  - Screen 3: Live Deployment Progress, Auto-Launch & Auto-Close" -ForegroundColor Gray
     
     $proc = Start-Process -FilePath $installerExe -PassThru
     Write-Host "Setup Wizard is running (PID: $($proc.Id)). Complete the steps in the installer window." -ForegroundColor Cyan

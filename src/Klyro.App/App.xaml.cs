@@ -23,6 +23,7 @@ public partial class App : Application
 {
     private static App? _instance;
     private Window? _window;
+    private static int _isExiting;
     
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
@@ -94,25 +95,44 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Cleanly and completely terminates the application process.
-    /// Prevents zombie processes from lingering in Task Manager after window closure.
+    /// Cleanly restores all system lockdown settings and terminates the application process.
+    /// Prevents premature Process.Kill() before registry, touchpad, and shell restoration completes.
     /// </summary>
     public static void ExitCompletely()
     {
+        if (System.Threading.Interlocked.Exchange(ref _isExiting, 1) == 1)
+        {
+            return;
+        }
+
         try
         {
             var bootLog = System.IO.Path.Combine(System.AppContext.BaseDirectory, "boot.log");
-            System.IO.File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [App.ExitCompletely] Exiting entire process tree immediately.\n");
+            System.IO.File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [App.ExitCompletely] Restoring system settings and exiting cleanly.\n");
+        }
+        catch { }
+
+        // Synchronously release keyboard/touchpad hooks and restore ALL Windows settings BEFORE closing or scheduling kill
+        try
+        {
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.ReleaseSecurityLocksForExit();
+            }
+            else
+            {
+                Klyro.Core.Security.WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true);
+            }
         }
         catch { }
 
         try { _instance?._window?.Close(); } catch { }
         try { Application.Current?.Exit(); } catch { }
 
-        // Start background terminator thread to guarantee fast, unconditional termination
+        // Start safety terminator only AFTER synchronous restoration has completed
         var terminator = new System.Threading.Thread(() =>
         {
-            try { System.Threading.Thread.Sleep(120); } catch { }
+            try { System.Threading.Thread.Sleep(1500); } catch { }
             try { Environment.Exit(0); } catch { }
             try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
         })

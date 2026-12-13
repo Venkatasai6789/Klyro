@@ -1722,7 +1722,7 @@
                         <!-- Candidate Identity Row -->
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="4,4,4,6">
                             <Grid Width="40" Height="40" VerticalAlignment="Center">
-                                <Ellipse Width="40" Height="40" Fill="#162033" Stroke="#253554" StrokeThickness="1.5" />
+                                <Ellipse x:Name="DropdownInitialsCircle" Width="40" Height="40" Fill="#162033" Stroke="#253554" StrokeThickness="1.5" />
                                 <TextBlock x:Name="DropdownInitialsText" Text="GU" FontSize="13.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <Ellipse x:Name="DropdownPhotoCircle" Width="40" Height="40" Visibility="Collapsed">
                                     <Ellipse.Fill>
@@ -1926,6 +1926,74 @@
                             </Button>
                         </Grid>
                     </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Allowlisted In-App OAuth Popup Overlay (Preserves window.opener for Google SSO on CodeChef/Forms) -->
+            <Grid x:Name="OAuthPopupOverlay"
+                  Background="#CC050810"
+                  Visibility="Collapsed"
+                  Canvas.ZIndex="60"
+                  Tapped="OAuthPopupBackdrop_Tapped">
+                <Border Width="520"
+                        Height="660"
+                        MaxWidth="640"
+                        MaxHeight="740"
+                        Background="#0F172A"
+                        BorderBrush="#253554"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Tapped="DialogContent_Tapped">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="46" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0"
+                                Background="#111827"
+                                BorderBrush="#1E293B"
+                                BorderThickness="0,0,0,1"
+                                CornerRadius="16,16,0,0"
+                                Padding="16,0">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                    <Viewbox Width="14" Height="14" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Stroke="#10B981" StrokeThickness="2.0" StrokeLineJoin="Round"
+                                                  Data="M6,11 H18 C19.1,11 20,11.9 20,13 V19 C20,20.1 19.1,21 18,21 H6 C4.9,21 4,20.1 4,19 V13 C4,11.9 4.9,11 6,11 Z" />
+                                            <Path Stroke="#10B981" StrokeThickness="2.0" StrokeStartLineCap="Round"
+                                                  Data="M8,11 V7.5 C8,5.0 9.8,3 12,3 C14.2,3 16,5.0 16,7.5 V11" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Google Sign-In"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#F8FAFC"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="OAuthPopupHostText"
+                                               Text="accounts.google.com"
+                                               FontSize="12"
+                                               Foreground="#64748B"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <Button Content="Close"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Foreground="#94A3B8"
+                                        FontSize="12.5"
+                                        Padding="10,4"
+                                        Click="CloseOAuthPopup_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Grid x:Name="OAuthPopupHost" Grid.Row="1" />
+                    </Grid>
                 </Border>
             </Grid>
 

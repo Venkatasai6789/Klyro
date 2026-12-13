@@ -19,6 +19,8 @@
 credentials.json
 credentials.*.json
 client_secret*.json
+oauth.local.json
+config/oauth.local.json
 google-services.json
 secrets.json
 appsettings.*.user.json
@@ -33,12 +35,15 @@ token*.json
 *token*
 *password*
 !*.md
+!*.cs
 
 # -----------------------------------------------------------------------------
 # 2. Klyro Local Runtime Profiles, Storage & Diagnostic Logs
 # -----------------------------------------------------------------------------
 onboarding_state.json
 session_recovery.json
+auth_session.dat
+auth_session.dat.tmp
 boot.log
 **/Profiles/
 **/EBWebView/

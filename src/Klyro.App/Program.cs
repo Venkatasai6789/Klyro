@@ -116,13 +116,20 @@ public static class Program
 
         Log($"Main entered. PID: {Environment.ProcessId}. Args: {string.Join(" ", args)}");
 
-        // Enforce GameDVR suppression and terminate background Game Bar processes
-        try
+        if (args.Any(a => a.Equals("--restore-settings", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("--restore", StringComparison.OrdinalIgnoreCase)))
         {
-            KeyboardHookManager.ApplyGameDVRRestrictions();
-            KeyboardHookManager.TerminateGameBarProcesses();
+            try
+            {
+                WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true);
+                Log("System keyboard, GameDVR, and touchpad settings explicitly restored via --restore-settings.");
+            }
+            catch (Exception exRestore)
+            {
+                Log($"Restore encountered error: {exRestore.Message}");
+            }
+            return;
         }
-        catch { }
 
         if (args.Any(a => a.Equals("--reset", StringComparison.OrdinalIgnoreCase) ||
                           a.Equals("--reset-browser", StringComparison.OrdinalIgnoreCase) ||
@@ -136,11 +143,20 @@ public static class Program
                     var onboardingFile = Path.Combine(klyroDir, "onboarding_state.json");
                     if (File.Exists(onboardingFile)) File.Delete(onboardingFile);
 
+                    var oauthSessionFile = Path.Combine(klyroDir, Klyro.Core.Persistence.OAuthSessionStore.DefaultFileName);
+                    if (File.Exists(oauthSessionFile)) File.Delete(oauthSessionFile);
+
+                    var oauthSessionTmp = oauthSessionFile + ".tmp";
+                    if (File.Exists(oauthSessionTmp)) File.Delete(oauthSessionTmp);
+
                     var sessionFile = Path.Combine(klyroDir, "session_recovery.json");
                     if (File.Exists(sessionFile)) File.Delete(sessionFile);
 
                     var profilesDir = Path.Combine(klyroDir, "Profiles");
                     if (Directory.Exists(profilesDir)) Directory.Delete(profilesDir, recursive: true);
+
+                    var avatarCacheDir = Path.Combine(klyroDir, ProfileAvatarLoader.CacheFolderName);
+                    if (Directory.Exists(avatarCacheDir)) Directory.Delete(avatarCacheDir, recursive: true);
                 }
                 Log("Browser profiles, cookies, and onboarding state successfully reset via --reset switch.");
                 if (args.Any(a => a.Equals("--reset-only", StringComparison.OrdinalIgnoreCase)))
@@ -164,6 +180,14 @@ public static class Program
             {
                 _isExiting = true;
                 Log($"[ProcessExit] PID: {Environment.ProcessId}");
+                try
+                {
+                    if (WindowsSystemStateGuard.Default.HasPendingBackup())
+                    {
+                        WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true);
+                    }
+                }
+                catch { }
             };
             AppDomain.CurrentDomain.FirstChanceException += (s, e) =>
             {
@@ -307,6 +331,14 @@ public static class Program
             };
             heartbeat.Start();
 
+            // Enforce GameDVR suppression and terminate background Game Bar processes ONLY after single-instance verification
+            try
+            {
+                KeyboardHookManager.ApplyGameDVRRestrictions();
+                KeyboardHookManager.TerminateGameBarProcesses();
+            }
+            catch { }
+
             Log("Initializing WinRT ComWrappers...");
             WinRT.ComWrappersSupport.InitializeComWrappers();
             Log("ComWrappers initialized successfully.");
@@ -336,6 +368,14 @@ public static class Program
         finally
         {
             _isExiting = true;
+            try
+            {
+                if (WindowsSystemStateGuard.Default.HasPendingBackup())
+                {
+                    WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true);
+                }
+            }
+            catch { }
             try { _activationAckEvent?.Dispose(); } catch { }
             try { _activationEvent?.Dispose(); } catch { }
             try { _singleInstanceMutex?.Dispose(); } catch { }

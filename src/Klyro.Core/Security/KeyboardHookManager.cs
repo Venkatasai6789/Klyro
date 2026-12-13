@@ -2,14 +2,15 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
-using Microsoft.Win32;
 
 namespace Klyro.Core.Security;
 
 /// <summary>
-/// Manages a low-level Windows keyboard hook (WH_KEYBOARD_LL) to suppress
-/// operating system escapes (Windows Key / Win+G, Alt+Tab, Alt+Esc, Ctrl+Esc)
-/// and enforces GameDVR suppression during examination sessions.
+/// Manages a dedicated-thread low-level Windows keyboard hook (WH_KEYBOARD_LL) to suppress
+/// all operating system and browser shortcut keys (Windows Key / Win+G, Alt+*, Ctrl+*,
+/// standalone Escape, F1-F24, PrintScreen, context menu, media/browser/launch keys)
+/// while enforcing GameDVR and Precision Touchpad suppression transactionally via
+/// <see cref="WindowsSystemStateGuard"/>.
 /// </summary>
 public sealed class KeyboardHookManager : IDisposable
 {
@@ -18,26 +19,43 @@ public sealed class KeyboardHookManager : IDisposable
     public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_SYSKEYUP = 0x0105;
+    private const uint WM_QUIT = 0x0012;
+    private const uint PM_NOREMOVE = 0x0000;
 
     public const uint VK_TAB = 0x09;
-    public const uint VK_ESCAPE = 0x1B;
+    public const uint VK_SHIFT = 0x10;
     public const uint VK_CONTROL = 0x11;
     public const uint VK_MENU = 0x12; // Alt
+    public const uint VK_PAUSE = 0x13;
+    public const uint VK_ESCAPE = 0x1B;
+    public const uint VK_SNAPSHOT = 0x2C; // PrintScreen
+    public const uint VK_INSERT = 0x2D;
+    public const uint VK_DELETE = 0x2E;
+    public const uint VK_HELP = 0x2F;
     public const uint VK_D = 0x44;
     public const uint VK_G = 0x47;
+    public const uint VK_Q = 0x51;
     public const uint VK_R = 0x52;
     public const uint VK_LWIN = 0x5B;
     public const uint VK_RWIN = 0x5C;
+    public const uint VK_APPS = 0x5D;
+    public const uint VK_SLEEP = 0x5F;
+    public const uint VK_F1 = 0x70;
     public const uint VK_F4 = 0x73;
+    public const uint VK_F10 = 0x79;
     public const uint VK_F11 = 0x7A;
     public const uint VK_F12 = 0x7B;
-    public const uint VK_SHIFT = 0x10;
-    public const uint VK_Q = 0x51;
-    public const uint VK_APPS = 0x5D;
     public const uint VK_F21 = 0x84;
     public const uint VK_F22 = 0x85;
     public const uint VK_F23 = 0x86;
     public const uint VK_F24 = 0x87;
+    public const uint VK_SCROLL = 0x91;
+    public const uint VK_LSHIFT = 0xA0;
+    public const uint VK_RSHIFT = 0xA1;
+    public const uint VK_LCONTROL = 0xA2;
+    public const uint VK_RCONTROL = 0xA3;
+    public const uint VK_LMENU = 0xA4;
+    public const uint VK_RMENU = 0xA5;
     public const uint VK_BROWSER_BACK = 0xA6;
     public const uint VK_BROWSER_FORWARD = 0xA7;
     public const uint VK_BROWSER_REFRESH = 0xA8;
@@ -45,8 +63,20 @@ public sealed class KeyboardHookManager : IDisposable
     public const uint VK_BROWSER_SEARCH = 0xAA;
     public const uint VK_BROWSER_FAVORITES = 0xAB;
     public const uint VK_BROWSER_HOME = 0xAC;
+    public const uint VK_VOLUME_MUTE = 0xAD;
+    public const uint VK_VOLUME_DOWN = 0xAE;
+    public const uint VK_VOLUME_UP = 0xAF;
+    public const uint VK_MEDIA_NEXT_TRACK = 0xB0;
+    public const uint VK_MEDIA_PREV_TRACK = 0xB1;
+    public const uint VK_MEDIA_STOP = 0xB2;
+    public const uint VK_MEDIA_PLAY_PAUSE = 0xB3;
+    public const uint VK_LAUNCH_MAIL = 0xB4;
+    public const uint VK_LAUNCH_MEDIA_SELECT = 0xB5;
+    public const uint VK_LAUNCH_APP1 = 0xB6;
+    public const uint VK_LAUNCH_APP2 = 0xB7;
 
     public const uint LLKHF_ALTDOWN = 0x20;
+    public const uint LLKHF_UP = 0x80;
 
     private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -58,6 +88,24 @@ public sealed class KeyboardHookManager : IDisposable
         public uint flags;
         public uint time;
         public UIntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int x;
+        public int y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public UIntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public POINT pt;
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
@@ -73,37 +121,51 @@ public sealed class KeyboardHookManager : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
-    [DllImport("user32.dll")]
-    private static extern short GetKeyState(int nVirtKey);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    private static extern IntPtr SendMessageTimeout(
-        IntPtr hWnd,
-        uint Msg,
-        UIntPtr wParam,
-        string? lParam,
-        uint fuFlags,
-        uint uTimeout,
-        out UIntPtr lpdwResult);
+    [DllImport("user32.dll", EntryPoint = "PeekMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
 
-    private const int HWND_BROADCAST = 0xffff;
-    private const uint WM_SETTINGCHANGE = 0x001A;
-    private const uint SMTO_ABORTIFHUNG = 0x0002;
+    [DllImport("user32.dll", EntryPoint = "GetMessageW")]
+    private static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
+    private static extern IntPtr DispatchMessageW(ref MSG lpMsg);
+
+    [DllImport("user32.dll", EntryPoint = "PostThreadMessageW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostThreadMessageW(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    private static readonly object HookLifecycleLock = new();
     private static IntPtr _hookId = IntPtr.Zero;
     private static LowLevelKeyboardProc? _proc;
     private static KeyboardHookManager? _instance;
+    private static Thread? _hookThread;
+    private static volatile uint _hookThreadId;
 
     private static volatile bool _isLWinDown;
     private static volatile bool _isRWinDown;
+    private static volatile bool _isLCtrlDown;
+    private static volatile bool _isRCtrlDown;
+    private static volatile bool _isLAltDown;
+    private static volatile bool _isRAltDown;
+    private static volatile bool _isLShiftDown;
+    private static volatile bool _isRShiftDown;
 
     private static CancellationTokenSource? _processKillerCts;
+    private static AutoResetEvent? _gameBarWakeEvent;
     private static Thread? _processKillerThread;
 
-    public bool IsHookInstalled => _hookId != IntPtr.Zero;
+    public bool IsHookInstalled => _hookId != IntPtr.Zero && _hookThread != null && _hookThread.IsAlive;
 
     public event EventHandler? ExitRequested;
     public event EventHandler? EmergencyForceExitRequested;
@@ -115,80 +177,210 @@ public sealed class KeyboardHookManager : IDisposable
 
     public void InstallHook()
     {
-        if (_hookId != IntPtr.Zero) return;
-
-        try
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            // 1. Enforce GameDVR suppression in registry, protocol handlers, and terminate active Game Bar processes
-            ApplyGameDVRRestrictions();
-            ApplyTouchpadRestrictions();
-            TerminateGameBarProcesses();
-            StartGameBarProcessKiller();
-
-            // 2. Install low-level keyboard hook
-            _proc = HookCallback;
-            IntPtr hModule = IntPtr.Zero;
-            try
-            {
-                using var curProcess = Process.GetCurrentProcess();
-                using var curModule = curProcess.MainModule;
-                if (curModule != null)
-                {
-                    hModule = GetModuleHandle(curModule.ModuleName);
-                }
-            }
-            catch { }
-
-            if (hModule == IntPtr.Zero)
-            {
-                hModule = GetModuleHandle(null);
-            }
-
-            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, hModule, 0);
-            if (_hookId == IntPtr.Zero)
-            {
-                // Fallback to IntPtr.Zero if module handle failed
-                _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, IntPtr.Zero, 0);
-            }
-
-            try
-            {
-                var logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "boot.log");
-                System.IO.File.AppendAllText(logPath, $"[{DateTime.UtcNow:O}] [KeyboardHookManager] Hook installed. HookId={_hookId}, LastError={Marshal.GetLastWin32Error()}\n");
-            }
-            catch { }
+            return;
         }
-        catch (Exception ex)
+
+        lock (HookLifecycleLock)
+        {
+            _instance = this;
+            if (IsHookInstalled)
+            {
+                ResetModifierTracking();
+                return;
+            }
+
+            try
+            {
+                // 1. Enforce GameDVR & Touchpad suppression transactionally BEFORE starting the hook
+                //    so registry/COM work never runs on or blocks the hook thread.
+                ApplyGameDVRRestrictions();
+                ApplyTouchpadRestrictions();
+                TerminateGameBarProcesses();
+                StartGameBarProcessKiller();
+
+                ResetModifierTracking();
+
+                // 2. Install WH_KEYBOARD_LL on a dedicated, highest-priority message-pump thread
+                //    so UI stalls (WebView2 init, XAML layout, preflight I/O) can NEVER exceed
+                //    Windows' 300ms LowLevelHooksTimeout and cause silent hook eviction.
+                using var readyEvent = new ManualResetEventSlim(false);
+                int installError = 0;
+
+                _proc = HookCallback;
+                _hookThread = new Thread(() =>
+                {
+                    try
+                    {
+                        // Force creation of the Win32 message queue on this thread before hooking
+                        PeekMessageW(out _, IntPtr.Zero, 0, 0, PM_NOREMOVE);
+                        _hookThreadId = GetCurrentThreadId();
+
+                        IntPtr hModule = ResolveHookModuleHandle();
+                        IntPtr installed = SetWindowsHookEx(WH_KEYBOARD_LL, _proc!, hModule, 0);
+                        if (installed == IntPtr.Zero)
+                        {
+                            installed = SetWindowsHookEx(WH_KEYBOARD_LL, _proc!, IntPtr.Zero, 0);
+                        }
+
+                        _hookId = installed;
+                        installError = installed == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                    }
+                    catch
+                    {
+                        _hookId = IntPtr.Zero;
+                        installError = Marshal.GetLastWin32Error();
+                    }
+                    finally
+                    {
+                        readyEvent.Set();
+                    }
+
+                    if (_hookId == IntPtr.Zero)
+                    {
+                        _hookThreadId = 0;
+                        return;
+                    }
+
+                    // Dedicated pure Win32 message loop for instant (< 0.05ms) WH_KEYBOARD_LL dispatch
+                    try
+                    {
+                        while (GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
+                        {
+                            TranslateMessage(ref msg);
+                            DispatchMessageW(ref msg);
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        IntPtr toUnhook = Interlocked.Exchange(ref _hookId, IntPtr.Zero);
+                        if (toUnhook != IntPtr.Zero)
+                        {
+                            try { UnhookWindowsHookEx(toUnhook); } catch { }
+                        }
+                        _hookThreadId = 0;
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = "Klyro_Keyboard_Hook",
+                    Priority = ThreadPriority.Highest
+                };
+
+                _hookThread.Start();
+                readyEvent.Wait(2000);
+
+                LogBoot($"Dedicated-thread WH_KEYBOARD_LL installed. HookId={_hookId}, ThreadId={_hookThreadId}, LastError={installError}");
+            }
+            catch (Exception ex)
+            {
+                LogBoot($"FATAL InstallHook exception: {ex}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that the dedicated-thread keyboard hook is alive and reinstalls it if needed,
+    /// clearing any stale modifier tracking flags. Safe to call on navigation to MainPage.
+    /// </summary>
+    public void EnsureHookInstalled()
+    {
+        if (!IsHookInstalled)
+        {
+            InstallHook();
+        }
+        else
+        {
+            ResetModifierTracking();
+        }
+    }
+
+    /// <summary>
+    /// Resets internally tracked modifier key states so a modifier held during focus transitions
+    /// (e.g. external OAuth browser or secure desktop) can never get stuck.
+    /// </summary>
+    public void ResetModifierTracking()
+    {
+        _isLWinDown = false;
+        _isRWinDown = false;
+        _isLCtrlDown = false;
+        _isRCtrlDown = false;
+        _isLAltDown = false;
+        _isRAltDown = false;
+        _isLShiftDown = false;
+        _isRShiftDown = false;
+    }
+
+    public void UninstallHook()
+    {
+        UninstallHook(restoreSystemSettings: true, refreshShell: false);
+    }
+
+    public void UninstallHook(bool restoreSystemSettings, bool refreshShell)
+    {
+        lock (HookLifecycleLock)
         {
             try
             {
-                var logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "boot.log");
-                System.IO.File.AppendAllText(logPath, $"[{DateTime.UtcNow:O}] [KeyboardHookManager FATAL] {ex}\n");
+                StopGameBarProcessKiller();
+
+                uint tid = _hookThreadId;
+                var hookThread = _hookThread;
+
+                if (tid != 0)
+                {
+                    // Signal the dedicated hook thread to exit GetMessageW and unhook cleanly on its own thread
+                    PostThreadMessageW(tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                }
+
+                if (hookThread != null && hookThread.IsAlive && Thread.CurrentThread != hookThread)
+                {
+                    hookThread.Join(1000);
+                }
+
+                // Fallback unhook in case thread did not exit within timeout
+                IntPtr remaining = Interlocked.Exchange(ref _hookId, IntPtr.Zero);
+                if (remaining != IntPtr.Zero)
+                {
+                    try { UnhookWindowsHookEx(remaining); } catch { }
+                }
+
+                _hookThread = null;
+                _hookThreadId = 0;
+                _proc = null;
+                ResetModifierTracking();
+
+                if (restoreSystemSettings)
+                {
+                    WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: refreshShell);
+                }
             }
             catch { }
         }
     }
 
-    public void UninstallHook()
+    private static IntPtr ResolveHookModuleHandle()
     {
+        IntPtr hModule = IntPtr.Zero;
         try
         {
-            StopGameBarProcessKiller();
-
-            if (_hookId != IntPtr.Zero)
+            using var curProcess = Process.GetCurrentProcess();
+            using var curModule = curProcess.MainModule;
+            if (curModule != null)
             {
-                UnhookWindowsHookEx(_hookId);
-                _hookId = IntPtr.Zero;
-                _proc = null;
+                hModule = GetModuleHandle(curModule.ModuleName);
             }
-
-            _isLWinDown = false;
-            _isRWinDown = false;
-
-            RestoreGameDVRRestrictions();
-            RestoreTouchpadRestrictions();
         }
         catch { }
+
+        if (hModule == IntPtr.Zero)
+        {
+            hModule = GetModuleHandle(null);
+        }
+
+        return hModule;
     }
 
     private static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -197,35 +389,72 @@ public sealed class KeyboardHookManager : IDisposable
         {
             var kbd = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
             int msg = wParam.ToInt32();
+            bool isKeyUp = (kbd.flags & LLKHF_UP) != 0 || msg == WM_KEYUP || msg == WM_SYSKEYUP;
 
-            // Track Win key transitions directly from messages
-            if (kbd.vkCode == VK_LWIN)
+            // Update internal physical modifier tracking BEFORE evaluating rules.
+            // Required because swallowed modifier keys do not update GetAsyncKeyState.
+            switch (kbd.vkCode)
             {
-                if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
-                    _isLWinDown = true;
-                else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
-                    _isLWinDown = false;
-            }
-            else if (kbd.vkCode == VK_RWIN)
-            {
-                if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
-                    _isRWinDown = true;
-                else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
-                    _isRWinDown = false;
+                case VK_LWIN:
+                    _isLWinDown = !isKeyUp;
+                    break;
+                case VK_RWIN:
+                    _isRWinDown = !isKeyUp;
+                    break;
+                case VK_LCONTROL:
+                    _isLCtrlDown = !isKeyUp;
+                    break;
+                case VK_RCONTROL:
+                    _isRCtrlDown = !isKeyUp;
+                    break;
+                case VK_CONTROL:
+                    _isLCtrlDown = !isKeyUp;
+                    if (isKeyUp) _isRCtrlDown = false;
+                    break;
+                case VK_LMENU:
+                    _isLAltDown = !isKeyUp;
+                    break;
+                case VK_RMENU:
+                    _isRAltDown = !isKeyUp;
+                    break;
+                case VK_MENU:
+                    _isLAltDown = !isKeyUp;
+                    if (isKeyUp) _isRAltDown = false;
+                    break;
+                case VK_LSHIFT:
+                    _isLShiftDown = !isKeyUp;
+                    break;
+                case VK_RSHIFT:
+                    _isRShiftDown = !isKeyUp;
+                    break;
+                case VK_SHIFT:
+                    _isLShiftDown = !isKeyUp;
+                    if (isKeyUp) _isRShiftDown = false;
+                    break;
             }
 
             bool isWinDown = _isLWinDown || _isRWinDown
                 || ((GetAsyncKeyState((int)VK_LWIN) & 0x8000) != 0)
                 || ((GetAsyncKeyState((int)VK_RWIN) & 0x8000) != 0);
 
-            bool isAltDown = (kbd.flags & LLKHF_ALTDOWN) != 0 || ((GetAsyncKeyState((int)VK_MENU) & 0x8000) != 0);
-            bool isCtrlDown = ((GetKeyState((int)VK_CONTROL) & 0x8000) != 0) || ((GetAsyncKeyState((int)VK_CONTROL) & 0x8000) != 0);
-            bool isShiftDown = ((GetKeyState((int)VK_SHIFT) & 0x8000) != 0) || ((GetAsyncKeyState((int)VK_SHIFT) & 0x8000) != 0);
+            bool isCtrlDown = _isLCtrlDown || _isRCtrlDown
+                || ((GetAsyncKeyState((int)VK_LCONTROL) & 0x8000) != 0)
+                || ((GetAsyncKeyState((int)VK_RCONTROL) & 0x8000) != 0);
 
-            // Special fast-path for 'G' key when Win is down: aggressively terminate any Game Bar process and swallow
+            bool isAltDown = _isLAltDown || _isRAltDown
+                || (kbd.flags & LLKHF_ALTDOWN) != 0
+                || ((GetAsyncKeyState((int)VK_LMENU) & 0x8000) != 0)
+                || ((GetAsyncKeyState((int)VK_RMENU) & 0x8000) != 0);
+
+            bool isShiftDown = _isLShiftDown || _isRShiftDown
+                || ((GetAsyncKeyState((int)VK_LSHIFT) & 0x8000) != 0)
+                || ((GetAsyncKeyState((int)VK_RSHIFT) & 0x8000) != 0);
+
+            // On Win+G, NEVER block the hook callback with Process.GetProcessesByName()!
+            // Wake the background GameBar killer asynchronously and return (IntPtr)1 in nanoseconds.
             if (kbd.vkCode == VK_G && isWinDown)
             {
-                TerminateGameBarProcesses();
+                try { _gameBarWakeEvent?.Set(); } catch { }
                 return (IntPtr)1;
             }
 
@@ -233,11 +462,25 @@ public sealed class KeyboardHookManager : IDisposable
             {
                 if (isEmergencyExitRequested)
                 {
-                    _instance?.EmergencyForceExitRequested?.Invoke(_instance, EventArgs.Empty);
+                    var inst = _instance;
+                    if (inst != null)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            try { inst.EmergencyForceExitRequested?.Invoke(inst, EventArgs.Empty); } catch { }
+                        });
+                    }
                 }
                 else if (isExitRequested)
                 {
-                    _instance?.ExitRequested?.Invoke(_instance, EventArgs.Empty);
+                    var inst = _instance;
+                    if (inst != null)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            try { inst.ExitRequested?.Invoke(inst, EventArgs.Empty); } catch { }
+                        });
+                    }
                 }
                 return (IntPtr)1;
             }
@@ -273,7 +516,6 @@ public sealed class KeyboardHookManager : IDisposable
         isEmergencyExitRequested = false;
 
         // 0. Invigilator Master Emergency Override: Ctrl + Alt + Shift + F12 or Ctrl + Alt + Shift + Q
-        // Provides fail-safe breakout even if the UI modal or PasswordBox is completely unresponsive.
         if (isCtrlDown && isAltDown && isShiftDown && (vkCode == VK_F12 || vkCode == VK_Q))
         {
             if (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)
@@ -283,190 +525,61 @@ public sealed class KeyboardHookManager : IDisposable
             return true;
         }
 
-        // 1. Block Windows Keys unconditionally (blocks Win key press & release: VK_LWIN and VK_RWIN)
-        if (vkCode == VK_LWIN || vkCode == VK_RWIN)
+        // 1. Block Windows Keys unconditionally and ANY Win+* combination (Win+G, Win+Tab, Win+D, Win+E, Win+R, Win+Shift+S, etc.)
+        if (vkCode == VK_LWIN || vkCode == VK_RWIN || isWinDown)
         {
             return true;
         }
 
-        // 2. Explicitly block Windows+G (Xbox Game Bar), Win+Alt+G, Win+Alt+R, and any other Win+key combination
-        if (isWinDown)
+        // 2. Block Control Keys unconditionally and ANY Ctrl+* combination (Ctrl+C/V/X/A/Z/W/T/N/R/F/P/S/U/Esc/Shift+Esc/Tab/Zoom)
+        if (vkCode == VK_CONTROL || vkCode == VK_LCONTROL || vkCode == VK_RCONTROL || isCtrlDown)
         {
             return true;
         }
 
-        // 3. Block Alt+Tab and Alt+Esc (blocks task switching)
-        if (isAltDown && (vkCode == VK_TAB || vkCode == VK_ESCAPE))
+        // 3. Block Alt Keys unconditionally and ANY Alt+* combination (Alt+Tab, Alt+Esc, Alt+Space, Alt+F4, Alt+Enter, Alt+Arrows)
+        if (vkCode == VK_MENU || vkCode == VK_LMENU || vkCode == VK_RMENU || isAltDown)
         {
             return true;
         }
 
-        // 4. Intercept Alt+F4 to prompt for exit PIN rather than terminating abruptly
-        if (isAltDown && vkCode == VK_F4)
-        {
-            if (wParam == WM_SYSKEYDOWN)
-            {
-                isExitRequested = true;
-            }
-            return true;
-        }
-
-        // 5. Block Ctrl+Esc (blocks Start Menu)
-        if (isCtrlDown && vkCode == VK_ESCAPE)
+        // 4. Block standalone Escape unconditionally
+        if (vkCode == VK_ESCAPE)
         {
             return true;
         }
 
-        // 6. Block F11 (full screen toggle attempt) and F12 (DevTools)
-        if (vkCode == VK_F11 || vkCode == VK_F12)
+        // 5. Block ALL Function Keys (F1 - F24)
+        if (vkCode >= VK_F1 && vkCode <= VK_F24)
         {
             return true;
         }
 
-        // 7. Block synthetic / hardware keys triggered by trackpad gestures (F21-F24, Browser navigation keys, Context Apps key)
-        if (vkCode is VK_APPS or VK_F21 or VK_F22 or VK_F23 or VK_F24 or
-            VK_BROWSER_BACK or VK_BROWSER_FORWARD or VK_BROWSER_REFRESH or
-            VK_BROWSER_STOP or VK_BROWSER_SEARCH or VK_BROWSER_FAVORITES or VK_BROWSER_HOME)
+        // 6. Block legacy Shift clipboard shortcuts (Shift+Insert paste, Shift+Delete cut)
+        if (isShiftDown && (vkCode == VK_INSERT || vkCode == VK_DELETE))
         {
             return true;
         }
 
+        // 7. Block System, Screenshot, Context Menu, Browser, Volume, Media, and App-Launch keys
+        if (vkCode is VK_SNAPSHOT or VK_APPS or VK_PAUSE or VK_SLEEP or VK_HELP or VK_SCROLL ||
+            (vkCode >= VK_BROWSER_BACK && vkCode <= VK_LAUNCH_APP2))
+        {
+            return true;
+        }
+
+        // Normal student typing (A-Z, 0-9, Shift+letter/symbol, punctuation, Space, Enter, Backspace, Delete, Tab, Arrows, Home/End/PgUp/PgDn) is allowed.
         return false;
     }
 
     public static void ApplyGameDVRRestrictions()
     {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // Disable Game Bar recording & overlay shortcuts in GameDVR
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "HistoricalCaptureEnabled", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AllowHotkeys", 0, RegistryValueKind.DWord);
-
-                // Disable GameDVR in GameConfigStore
-                Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_FSEBehaviorMode", 2, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_EFSEFeatureFlags", 0, RegistryValueKind.DWord);
-
-                // Disable GameBar auto mode and nexus shortcut
-                try
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar", "AllowAutoGameMode", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar", "AutoGameModeEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar", "ShowStartupPanel", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                // Disable GameDVR in Windows Policies if permissions permit (HKCU)
-                try
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                // Disable GameDVR in Machine Policies if elevated (HKLM)
-                try
-                {
-                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                // Hijack ms-gamebar, ms-gamingoverlay, ms-gamebarservices protocols in HKCU to harmless rundll32.exe
-                try
-                {
-                    string[] protocols = { "ms-gamebar", "ms-gamingoverlay", "ms-gamebarservices" };
-                    foreach (var proto in protocols)
-                    {
-                        using var protoKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{proto}");
-                        protoKey?.SetValue("", $"URL:{proto}", RegistryValueKind.String);
-                        protoKey?.SetValue("URL Protocol", "", RegistryValueKind.String);
-                        protoKey?.SetValue("NoOpenWith", "", RegistryValueKind.String);
-
-                        using var cmdKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{proto}\shell\open\command");
-                        cmdKey?.SetValue("", "rundll32.exe", RegistryValueKind.String);
-                    }
-                }
-                catch { }
-
-                // Explorer DisabledHotkeys (disable Win+G in Explorer shell)
-                try
-                {
-                    var currentDisabled = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", "") as string;
-                    if (string.IsNullOrEmpty(currentDisabled))
-                    {
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", "G", RegistryValueKind.String);
-                    }
-                    else if (!currentDisabled.Contains('G', StringComparison.OrdinalIgnoreCase))
-                    {
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", currentDisabled + "G", RegistryValueKind.String);
-                    }
-                }
-                catch { }
-
-                // Disable Windows keys hotkeys in Policies\Explorer
-                try
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "NoWinKeys", 1, RegistryValueKind.DWord);
-                }
-                catch { }
-            }
-        }
-        catch
-        {
-            // Non-fatal if permissions are restricted
-        }
+        WindowsSystemStateGuard.Default.ApplyGameDvrRestrictions();
     }
 
     public static void RestoreGameDVRRestrictions()
     {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // Remove protocol redirections
-                try
-                {
-                    Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\ms-gamebar", throwOnMissingSubKey: false);
-                    Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\ms-gamingoverlay", throwOnMissingSubKey: false);
-                    Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\ms-gamebarservices", throwOnMissingSubKey: false);
-                }
-                catch { }
-
-                // Remove NoWinKeys policy on teardown
-                try
-                {
-                    using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", writable: true);
-                    key?.DeleteValue("NoWinKeys", throwOnMissingValue: false);
-                }
-                catch { }
-
-                // Remove G from DisabledHotkeys
-                try
-                {
-                    var currentDisabled = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", "") as string;
-                    if (!string.IsNullOrEmpty(currentDisabled) && currentDisabled.Contains('G', StringComparison.OrdinalIgnoreCase))
-                    {
-                        var cleaned = currentDisabled.Replace("G", "", StringComparison.OrdinalIgnoreCase).Replace("g", "");
-                        if (string.IsNullOrEmpty(cleaned))
-                        {
-                            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", writable: true);
-                            key?.DeleteValue("DisabledHotkeys", throwOnMissingValue: false);
-                        }
-                        else
-                        {
-                            Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", cleaned, RegistryValueKind.String);
-                        }
-                    }
-                }
-                catch { }
-            }
-        }
-        catch { }
+        WindowsSystemStateGuard.Default.RestoreGameDvrRestrictions(refreshShell: false);
     }
 
     public static void TerminateGameBarProcesses()
@@ -495,17 +608,30 @@ public sealed class KeyboardHookManager : IDisposable
 
     private static void StartGameBarProcessKiller()
     {
-        if (_processKillerThread != null) return;
+        if (_processKillerThread != null && _processKillerThread.IsAlive) return;
 
         _processKillerCts = new CancellationTokenSource();
+        _gameBarWakeEvent = new AutoResetEvent(false);
+        var cts = _processKillerCts;
+        var wake = _gameBarWakeEvent;
+
         _processKillerThread = new Thread(() =>
         {
-            while (!_processKillerCts.IsCancellationRequested)
+            var waitHandles = new WaitHandle[] { cts.Token.WaitHandle, wake };
+            while (!cts.IsCancellationRequested)
             {
                 try
                 {
                     TerminateGameBarProcesses();
-                    Thread.Sleep(500);
+                    int signaled = WaitHandle.WaitAny(waitHandles, 500);
+                    if (signaled == 0) // Cancellation requested
+                    {
+                        break;
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
                 }
                 catch (ThreadAbortException)
                 {
@@ -513,7 +639,7 @@ public sealed class KeyboardHookManager : IDisposable
                 }
                 catch
                 {
-                    Thread.Sleep(1000);
+                    Thread.Sleep(250);
                 }
             }
         })
@@ -530,185 +656,35 @@ public sealed class KeyboardHookManager : IDisposable
         try
         {
             _processKillerCts?.Cancel();
+            if (_processKillerThread != null && _processKillerThread.IsAlive)
+            {
+                _processKillerThread.Join(500);
+            }
+            _processKillerCts?.Dispose();
+            _gameBarWakeEvent?.Dispose();
+            _processKillerCts = null;
+            _gameBarWakeEvent = null;
             _processKillerThread = null;
         }
         catch { }
     }
 
-    private static readonly System.Collections.Generic.Dictionary<string, object?> _originalPtpSettings = new();
-    private static object? _originalTouchGestureSetting;
-    private static object? _originalEdgeUiUserSetting;
-
     public static void ApplyTouchpadRestrictions()
     {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // A. Suppress multi-finger swipe & tap gestures in Precision Touchpad settings
-                string ptpKeyPath = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
-                string[] ptpValues = {
-                    "ThreeFingerSlideEnabled",
-                    "FourFingerSlideEnabled",
-                    "ThreeFingerTapEnabled",
-                    "FourFingerTapEnabled",
-                    "EnableEdgy",
-                    "ThreeFingerSlideUp",
-                    "ThreeFingerSlideDown",
-                    "ThreeFingerSlideLeft",
-                    "ThreeFingerSlideRight",
-                    "FourFingerSlideUp",
-                    "FourFingerSlideDown",
-                    "FourFingerSlideLeft",
-                    "FourFingerSlideRight",
-                    "ThreeFingerSlides",
-                    "FourFingerSlides",
-                    "ThreeFingerTaps",
-                    "FourFingerTaps",
-                    "ZoomEnabled"
-                };
-
-                foreach (var valName in ptpValues)
-                {
-                    try
-                    {
-                        var orig = Registry.GetValue(ptpKeyPath, valName, null);
-                        if (!_originalPtpSettings.ContainsKey(valName))
-                        {
-                            _originalPtpSettings[valName] = orig;
-                        }
-                        Registry.SetValue(ptpKeyPath, valName, 0, RegistryValueKind.DWord);
-                    }
-                    catch { }
-                }
-
-                // B. Windows 11 Three- and Four-Finger Gestures (Control Panel\Desktop\TouchGestureSetting)
-                string desktopKeyPath = @"HKEY_CURRENT_USER\Control Panel\Desktop";
-                try
-                {
-                    _originalTouchGestureSetting = Registry.GetValue(desktopKeyPath, "TouchGestureSetting", null);
-                    Registry.SetValue(desktopKeyPath, "TouchGestureSetting", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                // C. Disable screen & trackpad edge swipes (Action Center, Notifications, Widgets)
-                string edgeUiSubPath = @"Software\Policies\Microsoft\Windows\EdgeUI";
-                try
-                {
-                    _originalEdgeUiUserSetting = Registry.GetValue(@"HKEY_CURRENT_USER\" + edgeUiSubPath, "AllowEdgeSwipe", null);
-                    using var edgeKey = Registry.CurrentUser.CreateSubKey(edgeUiSubPath);
-                    edgeKey?.SetValue("AllowEdgeSwipe", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                try
-                {
-                    using var lmKey = Registry.LocalMachine.CreateSubKey(edgeUiSubPath);
-                    lmKey?.SetValue("AllowEdgeSwipe", 0, RegistryValueKind.DWord);
-                }
-                catch { }
-
-                // D. Broadcast WM_SETTINGCHANGE so system and input components reload settings immediately
-                BroadcastSettingsChange("PrecisionTouchPad");
-                BroadcastSettingsChange("Control Panel\\Desktop");
-                BroadcastSettingsChange("Policy");
-            }
-        }
-        catch { }
+        WindowsSystemStateGuard.Default.ApplyTouchpadRestrictions(refreshShell: false);
     }
 
     public static void RestoreTouchpadRestrictions()
     {
-        try
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                string ptpKeyPath = @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
-                using (var ptpKey = Registry.CurrentUser.OpenSubKey(ptpKeyPath, writable: true))
-                {
-                    if (ptpKey != null)
-                    {
-                        foreach (var kvp in _originalPtpSettings)
-                        {
-                            try
-                            {
-                                if (kvp.Value == null)
-                                {
-                                    ptpKey.DeleteValue(kvp.Key, throwOnMissingValue: false);
-                                }
-                                else
-                                {
-                                    ptpKey.SetValue(kvp.Key, kvp.Value, RegistryValueKind.DWord);
-                                }
-                            }
-                            catch { }
-                        }
-                    }
-                }
-                _originalPtpSettings.Clear();
-
-                // Restore TouchGestureSetting
-                string desktopSubPath = @"Control Panel\Desktop";
-                using (var desktopKey = Registry.CurrentUser.OpenSubKey(desktopSubPath, writable: true))
-                {
-                    if (desktopKey != null)
-                    {
-                        try
-                        {
-                            if (_originalTouchGestureSetting == null)
-                            {
-                                desktopKey.DeleteValue("TouchGestureSetting", throwOnMissingValue: false);
-                            }
-                            else
-                            {
-                                desktopKey.SetValue("TouchGestureSetting", _originalTouchGestureSetting, RegistryValueKind.DWord);
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
-                string edgeUiSubPath = @"Software\Policies\Microsoft\Windows\EdgeUI";
-                using (var edgeKey = Registry.CurrentUser.OpenSubKey(edgeUiSubPath, writable: true))
-                {
-                    if (edgeKey != null)
-                    {
-                        try
-                        {
-                            if (_originalEdgeUiUserSetting == null)
-                            {
-                                edgeKey.DeleteValue("AllowEdgeSwipe", throwOnMissingValue: false);
-                            }
-                            else
-                            {
-                                edgeKey.SetValue("AllowEdgeSwipe", _originalEdgeUiUserSetting, RegistryValueKind.DWord);
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
-                // Broadcast restored settings
-                BroadcastSettingsChange("PrecisionTouchPad");
-                BroadcastSettingsChange("Control Panel\\Desktop");
-                BroadcastSettingsChange("Policy");
-            }
-        }
-        catch { }
+        WindowsSystemStateGuard.Default.RestoreTouchpadRestrictions(refreshShell: false);
     }
 
-    private static void BroadcastSettingsChange(string? section)
+    private static void LogBoot(string message)
     {
         try
         {
-            SendMessageTimeout(
-                (IntPtr)HWND_BROADCAST,
-                WM_SETTINGCHANGE,
-                UIntPtr.Zero,
-                section,
-                SMTO_ABORTIFHUNG,
-                150,
-                out _);
+            var logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "boot.log");
+            System.IO.File.AppendAllText(logPath, $"[{DateTime.UtcNow:O}] [KeyboardHookManager] {message}\n");
         }
         catch { }
     }

@@ -26,22 +26,28 @@ public sealed partial class LaunchPage : Page
 {
     private readonly StartupPipeline _pipeline = new();
     private readonly OnboardingStateStore _onboardingStore = new();
+    private readonly OAuthSessionStore _oauthSessionStore = new();
     private readonly KlyroConfiguration _config = LoadConfiguration();
-    private readonly SystemBrowserAuthService _browserAuthService = new();
+    private readonly GoogleExternalOAuthService _oauthService = new();
     private readonly IEnvironmentPreflightService _preflightService;
     private readonly UISettings _uiSettings = new();
     private CancellationTokenSource? _startupCts;
     private CancellationTokenSource? _preflightCts;
     private double _currentProgressPercent;
     private double _currentTrackWidth = 420.0;
-    private bool _isGoogleAuthInitialized = false;
+    private bool _isCampusPortalInitialized = false;
+    private bool _isWebSessionWebViewInitialized = false;
+    private bool _isWebSessionSyncActive = false;
+    private bool _isWebSessionSynced = false;
+    private bool _continueToPreflightAfterWebSync = false;
     private bool _isAuthCompleted = false;
-    private bool _isBrowserAuthInProgress = false;
+    private bool _isExternalOAuthInProgress = false;
     private AuthenticatedUser? _currentUser;
     private AuthenticatedUser? _previousUser;
     private bool _isAccountSwitching = false;
-    private string? _lastObservedEmailInWebView = null;
-    private string? _lastObservedNameInWebView = null;
+    private bool _switchedFromPreflight = false;
+    private int _connectedAvatarSeq;
+    private int _preflightAvatarSeq;
 
     private static void PageLog(string msg)
     {
@@ -79,7 +85,6 @@ public sealed partial class LaunchPage : Page
                 }
             };
             Unloaded += LaunchPage_Unloaded;
-            _browserAuthService.AuthCompleted += BrowserAuthService_AuthCompleted;
             if (MainWindow.CurrentInstance != null)
             {
                 MainWindow.CurrentInstance.WindowActivated += MainWindow_WindowActivated;
@@ -95,9 +100,10 @@ public sealed partial class LaunchPage : Page
 
     private void LaunchPage_Unloaded(object sender, RoutedEventArgs e)
     {
-        _browserAuthService.Dispose();
+        _oauthService.Dispose();
         if (MainWindow.CurrentInstance != null)
         {
+            MainWindow.CurrentInstance.AllowExternalAuthDeactivation = false;
             MainWindow.CurrentInstance.WindowActivated -= MainWindow_WindowActivated;
         }
     }
@@ -106,15 +112,15 @@ public sealed partial class LaunchPage : Page
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated) return;
 
-        // If external browser sign-in was in progress and the user switches back to Klyro
-        if (_isBrowserAuthInProgress && !_isAuthCompleted)
+        // If external browser sign-in is still active when the user returns to Klyro
+        if (_isExternalOAuthInProgress && !_isAuthCompleted)
         {
-            PageLog("Window activation detected while browser sign-in is in progress. Awaiting browser completion callback...");
+            PageLog("Window activation detected while external Google OAuth is in progress.");
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (_isAuthCompleted) return;
-                BrowserAuthStatusPillText.Text = "Waiting for browser sign-in to complete...";
-                BrowserAuthDescText.Text = "Please complete sign-in in your browser. Klyro will connect automatically once finished.";
+                if (_isAuthCompleted || !_isExternalOAuthInProgress) return;
+                GoogleAuthWaitingStatusText.Text = "Waiting for Google sign-in to complete...";
+                GoogleAuthWaitingDescText.Text = "Finish choosing your Google account in your browser, or click Re-open Browser.";
             });
         }
     }
@@ -218,15 +224,14 @@ public sealed partial class LaunchPage : Page
                 if (_currentUser == null)
                 {
                     var saved = _onboardingStore.GetAuthenticatedUser();
-                    var detected = BrowserProfileDetector.DetectLatestGoogleAccount();
                     _currentUser = new AuthenticatedUser
                     {
-                        DisplayName = testName ?? saved?.DisplayName ?? detected?.DisplayName ?? string.Empty,
-                        Email = testEmail ?? saved?.Email ?? detected?.Email ?? string.Empty,
-                        PhotoUrl = saved?.PhotoUrl ?? detected?.PhotoUrl,
-                        GoogleSub = saved?.GoogleSub ?? detected?.GoogleSub ?? string.Empty,
-                        GivenName = saved?.GivenName ?? detected?.GivenName,
-                        FamilyName = saved?.FamilyName ?? detected?.FamilyName
+                        DisplayName = testName ?? saved?.DisplayName ?? string.Empty,
+                        Email = testEmail ?? saved?.Email ?? string.Empty,
+                        PhotoUrl = saved?.PhotoUrl,
+                        GoogleSub = saved?.GoogleSub ?? string.Empty,
+                        GivenName = saved?.GivenName,
+                        FamilyName = saved?.FamilyName
                     };
                 }
 
@@ -276,15 +281,14 @@ public sealed partial class LaunchPage : Page
                 if (_currentUser == null)
                 {
                     var saved = _onboardingStore.GetAuthenticatedUser();
-                    var detected = BrowserProfileDetector.DetectLatestGoogleAccount();
                     _currentUser = new AuthenticatedUser
                     {
-                        DisplayName = testName ?? saved?.DisplayName ?? detected?.DisplayName ?? string.Empty,
-                        Email = testEmail ?? saved?.Email ?? detected?.Email ?? string.Empty,
-                        PhotoUrl = saved?.PhotoUrl ?? detected?.PhotoUrl,
-                        GoogleSub = saved?.GoogleSub ?? detected?.GoogleSub ?? string.Empty,
-                        GivenName = saved?.GivenName ?? detected?.GivenName,
-                        FamilyName = saved?.FamilyName ?? detected?.FamilyName
+                        DisplayName = testName ?? saved?.DisplayName ?? string.Empty,
+                        Email = testEmail ?? saved?.Email ?? string.Empty,
+                        PhotoUrl = saved?.PhotoUrl,
+                        GoogleSub = saved?.GoogleSub ?? string.Empty,
+                        GivenName = saved?.GivenName,
+                        FamilyName = saved?.FamilyName
                     };
                 }
 
@@ -349,9 +353,8 @@ public sealed partial class LaunchPage : Page
                 AccountConnectedStateGrid.Opacity = 1.0;
 
                 var savedAcc = _onboardingStore.GetAuthenticatedUser();
-                var detectedAcc = BrowserProfileDetector.DetectLatestGoogleAccount();
-                string testName = savedAcc?.DisplayName ?? detectedAcc?.DisplayName ?? string.Empty;
-                string testEmail = savedAcc?.Email ?? detectedAcc?.Email ?? string.Empty;
+                string testName = savedAcc?.DisplayName ?? string.Empty;
+                string testEmail = savedAcc?.Email ?? string.Empty;
                 string? explicitTestPhoto = null;
                 bool hasExplicitPhoto = false;
                 string? screenshotScreen4Path = null;
@@ -393,14 +396,10 @@ public sealed partial class LaunchPage : Page
                 {
                     resolvedPhoto = savedAcc?.PhotoUrl;
                 }
-                else if (string.Equals(testEmail, detectedAcc?.Email, StringComparison.OrdinalIgnoreCase))
-                {
-                    resolvedPhoto = detectedAcc?.PhotoUrl;
-                }
 
                 var user = new AuthenticatedUser
                 {
-                    DisplayName = !string.IsNullOrWhiteSpace(testName) ? testName : BrowserProfileDetector.FormatCleanDisplayName(null, testEmail),
+                    DisplayName = !string.IsNullOrWhiteSpace(testName) ? testName : GoogleIdentityValidator.FormatCleanDisplayName(null, testEmail),
                     Email = testEmail,
                     PhotoUrl = resolvedPhoto
                 };
@@ -484,10 +483,10 @@ public sealed partial class LaunchPage : Page
 
                 if (cmdArgs.Any(a => a.Equals("--test-fallback", StringComparison.OrdinalIgnoreCase)))
                 {
-                    PageLog("Auto-triggering fallback view for testing...");
-                    GoogleAuthOverlay.Visibility = Visibility.Visible;
-                    GoogleAuthOverlay.Opacity = 1.0;
-                    ShowGoogleAuthFallback(CoreWebView2WebErrorStatus.HostNameNotResolved);
+                    PageLog("Auto-triggering campus portal fallback view for testing...");
+                    CampusPortalOverlay.Visibility = Visibility.Visible;
+                    CampusPortalOverlay.Opacity = 1.0;
+                    ShowCampusPortalFallback(CoreWebView2WebErrorStatus.HostNameNotResolved);
                     if (!string.IsNullOrEmpty(screenshotFallbackPath))
                     {
                         await Task.Delay(400);
@@ -508,8 +507,9 @@ public sealed partial class LaunchPage : Page
 
                 if (cmdArgs.Any(a => a.Equals("--test-browser-waiting", StringComparison.OrdinalIgnoreCase)))
                 {
-                    PageLog("Auto-triggering browser waiting card for testing...");
-                    BrowserAuthWaitingCard.Visibility = Visibility.Visible;
+                    PageLog("Auto-triggering external OAuth waiting card for testing...");
+                    GoogleAuthWaitingCard.Visibility = Visibility.Visible;
+                    GoogleAuthWaitingSpinner.IsActive = true;
                     if (!string.IsNullOrEmpty(screenshotCardPath))
                     {
                         await Task.Delay(400);
@@ -521,12 +521,6 @@ public sealed partial class LaunchPage : Page
                 {
                     PageLog("Auto-triggering GoogleSignIn_Click for testing...");
                     GoogleSignIn_Click(this, new RoutedEventArgs());
-                }
-
-                if (cmdArgs.Any(a => a.Equals("--test-click-browser", StringComparison.OrdinalIgnoreCase)))
-                {
-                    PageLog("Auto-triggering SystemBrowserSignIn_Click for testing...");
-                    SystemBrowserSignIn_Click(this, new RoutedEventArgs());
                 }
                 MaybeExitAfterScreenshot();
                 return;
@@ -668,13 +662,23 @@ public sealed partial class LaunchPage : Page
                 }
 
                 // UX Routing Decision:
-                // Returning Candidate -> Skip Screen 2 & 3, go directly to Screen 05 (Prepare your environment)
+                // Returning Candidate -> Validate saved DPAPI OAuth session (allow offline cached identity; clear only on invalid_grant)
+                //                        and go directly to Screen 05 (Prepare your environment)
                 // New Candidate       -> Transition to Screen 02 (Welcome)
-                if (IsExistingUser(out var existingCandidate))
+                if (IsExistingUser(out var existingCandidate) && existingCandidate != null)
                 {
-                    PageLog($"Existing candidate detected: {existingCandidate?.Email} ({existingCandidate?.DisplayName}). Navigating directly to Screen 05 (Prepare your environment)...");
-                    _currentUser = existingCandidate;
-                    await TransitionStartupToPreflightPrepareAsync(screenshotWelcomePath);
+                    var validatedCandidate = await ValidateSavedSessionOnStartupAsync(existingCandidate, ct);
+                    if (validatedCandidate != null)
+                    {
+                        PageLog($"Existing candidate detected: {validatedCandidate.Email} ({validatedCandidate.DisplayName}). Navigating directly to Screen 05 (Prepare your environment)...");
+                        _currentUser = validatedCandidate;
+                        await TransitionStartupToPreflightPrepareAsync(screenshotWelcomePath);
+                    }
+                    else
+                    {
+                        PageLog("Saved OAuth session was revoked by Google. Navigating to Screen 02 (Welcome) for fresh sign-in...");
+                        await TransitionToWelcomeAsync(screenshotWelcomePath);
+                    }
                 }
                 else
                 {
@@ -884,7 +888,7 @@ public sealed partial class LaunchPage : Page
         var pillRadius = new CornerRadius(ctaHeight / 2.0);
         Button[] primaryPills =
         {
-            GetStartedButton, GoogleSignInButton, SystemBrowserSignInButton,
+            GetStartedButton, GoogleSignInButton,
             ContinueButton, StartCheckButton
         };
         foreach (var btn in primaryPills)
@@ -898,7 +902,6 @@ public sealed partial class LaunchPage : Page
         {
             lbl.FontSize = ctaFontSize;
         }
-        SystemBrowserLabel.FontSize = Math.Max(13, ctaFontSize - 0.5);
 
         // 3D Icon Tiles & Images
         Border[] iconTiles =
@@ -1044,10 +1047,8 @@ public sealed partial class LaunchPage : Page
         tt.Y = 0;
     }
 
-    private void SetOverlayHeaderMode(bool isPortal, string title, string subtitle)
+    private void SetPortalOverlayHeader(string title, string subtitle)
     {
-        OverlayLockIcon.Visibility = isPortal ? Visibility.Collapsed : Visibility.Visible;
-        OverlayGlobeIcon.Visibility = isPortal ? Visibility.Visible : Visibility.Collapsed;
         OverlayHeaderTitle.Text = title;
         OverlayHeaderSubtitle.Text = subtitle.TrimStart('·', '•', ' ');
     }
@@ -1143,7 +1144,7 @@ public sealed partial class LaunchPage : Page
         if (cmdArgs.Any(a => a.Equals("--existing-user", StringComparison.OrdinalIgnoreCase)))
         {
             PageLog("IsExistingUser: Forced existing user via CLI argument (--existing-user).");
-            user = _onboardingStore.GetAuthenticatedUser() ?? BrowserProfileDetector.DetectLatestGoogleAccount();
+            user = _onboardingStore.GetAuthenticatedUser();
             return user != null && !string.IsNullOrWhiteSpace(user.Email);
         }
 
@@ -1158,6 +1159,69 @@ public sealed partial class LaunchPage : Page
 
         PageLog("IsExistingUser: No existing authenticated session found. Candidate treated as first-time user.");
         return false;
+    }
+
+    private async Task<AuthenticatedUser?> ValidateSavedSessionOnStartupAsync(AuthenticatedUser savedUser, CancellationToken ct)
+    {
+        try
+        {
+            var savedSession = _oauthSessionStore.LoadSession();
+            if (savedSession == null || string.IsNullOrWhiteSpace(savedSession.RefreshToken))
+            {
+                return savedUser;
+            }
+
+            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+            {
+                PageLog("Startup session validation: offline — keeping cached candidate identity for Screen 5.");
+                return savedUser;
+            }
+
+            var oauthConfig = GoogleOAuthConfiguration.LoadFromEnvironmentOrConfig();
+            if (!oauthConfig.HasValidClientId)
+            {
+                return savedUser;
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+
+            var outcome = await PkceHelper.RefreshAccessTokenAsync(savedSession.RefreshToken, oauthConfig, timeoutCts.Token);
+            switch (outcome.Status)
+            {
+                case OAuthTokenRefreshStatus.Refreshed:
+                    _oauthSessionStore.UpdateTokens(
+                        outcome.AccessToken ?? savedSession.AccessToken,
+                        outcome.RefreshToken,
+                        outcome.IdToken,
+                        outcome.AccessTokenExpiresAtUtc ?? DateTimeOffset.UtcNow.AddHours(1));
+
+                    if (outcome.RefreshedUser != null && GoogleIdentityValidator.IsValidGoogleEmail(outcome.RefreshedUser.Email))
+                    {
+                        _onboardingStore.SaveAuthenticatedUser(outcome.RefreshedUser);
+                        PageLog($"Startup session validation: refreshed OAuth tokens for {outcome.RefreshedUser.Email}.");
+                        return outcome.RefreshedUser;
+                    }
+
+                    PageLog($"Startup session validation: refreshed OAuth access token for {savedUser.Email}.");
+                    return savedUser;
+
+                case OAuthTokenRefreshStatus.RevokedInvalidGrant:
+                    PageLog($"Startup session validation: Google refresh token revoked ({outcome.ErrorDetail}). Clearing local session.");
+                    _oauthSessionStore.Clear();
+                    _onboardingStore.Reset();
+                    return null;
+
+                default:
+                    PageLog($"Startup session validation: transient error ({outcome.ErrorDetail}) — preserving cached candidate identity.");
+                    return savedUser;
+            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"Startup session validation error (preserving cached identity): {ex.Message}");
+            return savedUser;
+        }
     }
 
     private async Task TransitionStartupToPreflightPrepareAsync(string? screenshotPath = null)
@@ -1359,369 +1423,260 @@ public sealed partial class LaunchPage : Page
 
     private async void GoogleSignIn_Click(object sender, RoutedEventArgs e)
     {
-        PageLog("Google Sign-In clicked.");
-        GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
-        BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
-        _isBrowserAuthInProgress = false;
+        if (_isExternalOAuthInProgress)
+        {
+            _oauthService.ReopenActiveAuthorizationUrl();
+            return;
+        }
 
-        // Check network availability
+        PageLog("Continue with Google clicked — launching external browser OAuth 2.0 PKCE flow.");
+        GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
+        CampusPortalOverlay.Visibility = Visibility.Collapsed;
+
+        // 1. Check network availability
         if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
         {
             GoogleAuthErrorCard.Visibility = Visibility.Visible;
             GoogleAuthErrorTitle.Text = "Network Connection Required";
-            GoogleAuthErrorMessage.Text = "Klyro cannot reach Google's authentication servers. You can retry, connect to campus Wi-Fi, or use the offline invigilator bypass.";
+            GoogleAuthErrorMessage.Text = "Klyro cannot reach Google's authentication servers. Retry, connect to Campus Wi-Fi, or use the offline invigilator PIN.";
             return;
         }
 
-        // Set button to loading state
+        // 2. Load Google OAuth Desktop credentials (env vars -> config/oauth.local.json -> config/*.json)
+        var oauthConfig = GoogleOAuthConfiguration.LoadFromEnvironmentOrConfig();
+        if (!oauthConfig.HasValidClientId)
+        {
+            PageLog("Google OAuth Client ID is missing or invalid. Showing configuration guidance.");
+            GoogleAuthErrorCard.Visibility = Visibility.Visible;
+            GoogleAuthErrorTitle.Text = "Google OAuth Not Configured";
+            GoogleAuthErrorMessage.Text = "Add your Klyro Google Cloud Desktop Client ID and Client Secret to config/oauth.local.json (or set KLYRO_GOOGLE_CLIENT_ID and KLYRO_GOOGLE_CLIENT_SECRET).";
+            return;
+        }
+
+        // 3. Transition Screen 3 into external-browser waiting state and pause MainWindow focus yank
+        _isExternalOAuthInProgress = true;
+        _isAuthCompleted = false;
         SetGoogleSignInButtonVisualState("loading");
 
+        GoogleAuthWaitingTitle.Text = "Continue in your browser";
+        GoogleAuthWaitingStatusText.Text = "Waiting for Google account selection...";
+        GoogleAuthWaitingDescText.Text = "Choose your Google account in your browser. Klyro will continue automatically once sign-in finishes.";
+        GoogleAuthWaitingSpinner.IsActive = true;
+        GoogleAuthWaitingCard.Visibility = Visibility.Visible;
+
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.AllowExternalAuthDeactivation = true;
+        }
+
+        GoogleExternalAuthOutcome outcome;
         try
         {
-            // Initialize WebView2 with persistent Exam profile using shared environment
-            if (!_isGoogleAuthInitialized)
-            {
-                var env = await WebViewEnvironmentHelper.GetOrCreateSharedEnvironmentAsync();
-                await GoogleAuthWebView.EnsureCoreWebView2Async(env);
-
-                if (GoogleAuthWebView.CoreWebView2 != null)
-                {
-                    WebViewEnvironmentHelper.ConfigureStandardSettings(GoogleAuthWebView.CoreWebView2.Settings, false);
-
-                    GoogleAuthWebView.CoreWebView2.NavigationStarting += GoogleAuthWebView_NavigationStarting;
-                    GoogleAuthWebView.CoreWebView2.NavigationCompleted += GoogleAuthWebView_NavigationCompleted;
-                    GoogleAuthWebView.CoreWebView2.SourceChanged += GoogleAuthWebView_SourceChanged;
-                    GoogleAuthWebView.CoreWebView2.NewWindowRequested += GoogleAuthWebView_NewWindowRequested;
-                    GoogleAuthWebView.CoreWebView2.WebMessageReceived += GoogleAuthWebView_WebMessageReceived;
-                    GoogleAuthWebView.CoreWebView2.ProcessFailed += (s, args) =>
-                    {
-                        PageLog($"GoogleAuth WebView2 process failed: {args.ProcessFailedKind}");
-                        ShowGoogleAuthFallback(null);
-                    };
-
-                    const string documentObserverScript = @"
-                        (() => {
-                            function isValidEmail(e) {
-                                if (!e || typeof e !== 'string') return false;
-                                e = e.trim();
-                                if (e.length < 5 || e.length > 100) return false;
-                                if (e.includes(' ') || e.includes('/') || e.includes('\\') || e.includes('%') || 
-                                    e.includes('null') || e.includes('gstatic') || e.includes('googleapis') || 
-                                    e.includes(',') || e.includes(';') || e.includes('""') || e.includes('\'') ||
-                                    e.includes('[') || e.includes(']') || e.includes('(') || e.includes(')')) return false;
-                                return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(e);
-                            }
-
-                            function scan() {
-                                try {
-                                    const profId = document.getElementById('profileIdentifier') ||
-                                                   document.querySelector('[data-profile-identifier]') ||
-                                                   document.querySelector('[data-email]') ||
-                                                   document.querySelector('div[data-identifier]');
-                                    if (profId) {
-                                        const val = profId.value || profId.getAttribute('data-email') || profId.getAttribute('data-profile-identifier') || profId.getAttribute('data-identifier') || profId.textContent || '';
-                                        if (isValidEmail(val)) {
-                                            window.chrome?.webview?.postMessage(JSON.stringify({ type: 'account_detected', email: val.trim() }));
-                                            return;
-                                        }
-                                    }
-
-                                    const input = document.querySelector('input[type=""email""], input[name=""identifier""], #identifierId');
-                                    if (input && input.value && isValidEmail(input.value)) {
-                                        window.chrome?.webview?.postMessage(JSON.stringify({ type: 'account_detected', email: input.value.trim() }));
-                                        return;
-                                    }
-
-                                    const accountLinks = Array.from(document.querySelectorAll('a[aria-label], button[aria-label], div[aria-label]'));
-                                    for (const el of accountLinks) {
-                                        const label = el.getAttribute('aria-label') || '';
-                                        if (!label.includes('@')) continue;
-                                        const match = label.match(/^(?:Google Account:\s*)?(.*?)(?:\s*\((.*?@.*?)\)|\n\((.*?@.*?)\)|\s*\n\s*(.*?@.*?)$)/i);
-                                        if (match) {
-                                            const cName = (match[1] || '').trim();
-                                            const cEmail = (match[2] || match[3] || match[4] || '').trim();
-                                            if (isValidEmail(cEmail)) {
-                                                window.chrome?.webview?.postMessage(JSON.stringify({
-                                                    type: 'account_detected',
-                                                    email: cEmail,
-                                                    name: (!cName.includes('%') && !cName.includes('@') && !cName.includes('http')) ? cName : ''
-                                                }));
-                                                return;
-                                            }
-                                        }
-                                    }
-                                } catch(e) {}
-                            }
-
-                            if (document.readyState === 'loading') {
-                                document.addEventListener('DOMContentLoaded', scan);
-                            } else {
-                                scan();
-                            }
-
-                            document.addEventListener('input', (e) => {
-                                if (e.target && (e.target.type === 'email' || e.target.id === 'identifierId')) {
-                                    if (isValidEmail(e.target.value)) {
-                                        window.chrome?.webview?.postMessage(JSON.stringify({ type: 'account_detected', email: e.target.value.trim() }));
-                                    }
-                                }
-                            }, true);
-
-                            document.addEventListener('submit', scan, true);
-
-                            try {
-                                const obs = new MutationObserver(scan);
-                                obs.observe(document.documentElement, { childList: true, subtree: true });
-                            } catch(e) {}
-                        })();
-                    ";
-
-                    await GoogleAuthWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(documentObserverScript);
-                }
-                _isGoogleAuthInitialized = true;
-            }
-
-            // Restore default header
-            SetOverlayHeaderMode(false, "Sign in with Google", "· accounts.google.com");
-
-            // Show authentication overlay
-            GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
-            GoogleWebViewLoading.Visibility = Visibility.Visible;
-            GoogleAuthOverlay.Visibility = Visibility.Visible;
-            GoogleAuthOverlay.Opacity = 1.0;
-
-            // Navigate to official Google Sign-In / Account Chooser
-            _lastObservedEmailInWebView = null;
-            _lastObservedNameInWebView = null;
-            _isAuthCompleted = false;
-
-            string authUrl = _isAccountSwitching
-                ? "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F&prompt=select_account"
-                : "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F";
-            PageLog($"Navigating GoogleAuthWebView to: {authUrl}");
-            GoogleAuthWebView.CoreWebView2?.Navigate(authUrl);
+            outcome = await _oauthService.StartSignInAsync(oauthConfig, TimeSpan.FromMinutes(5));
         }
         catch (Exception ex)
         {
-            PageLog($"GoogleSignIn_Click error: {ex}");
-            CloseGoogleAuth();
-            GoogleAuthErrorCard.Visibility = Visibility.Visible;
-            GoogleAuthErrorTitle.Text = "Google Sign-In Unavailable";
-            GoogleAuthErrorMessage.Text = "Failed to launch Google authentication. You may retry or proceed with offline invigilator authorization.";
+            PageLog($"GoogleSignIn_Click unexpected exception: {ex}");
+            outcome = GoogleExternalAuthOutcome.Failed("Failed to launch Google authentication in your browser.");
         }
-    }
-
-    private void GoogleAuthWebView_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-    {
-        PageLog($"GoogleAuth navigating to: {e.Uri}");
-        _ = ProbeAndCaptureEmailFromWebViewAsync();
-    }
-
-    private void GoogleAuthWebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
-    {
-        GoogleWebViewLoading.Visibility = Visibility.Collapsed;
-        if (!e.IsSuccess)
+        finally
         {
-            PageLog($"GoogleAuth navigation failed: Status={e.WebErrorStatus}");
-            ShowGoogleAuthFallback(e.WebErrorStatus);
-            return;
-        }
-        _ = ProbeAndCaptureEmailFromWebViewAsync();
-        CheckGoogleAuthCompletionAsync();
-    }
-
-    private void GoogleAuthWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
-    {
-        try
-        {
-            var rawJson = e.TryGetWebMessageAsString();
-            if (string.IsNullOrWhiteSpace(rawJson)) return;
-
-            using var doc = System.Text.Json.JsonDocument.Parse(rawJson);
-            var root = doc.RootElement;
-            if (root.TryGetProperty("type", out var typeElem) && typeElem.GetString() == "account_detected")
+            _isExternalOAuthInProgress = false;
+            GoogleAuthWaitingSpinner.IsActive = false;
+            if (MainWindow.CurrentInstance != null)
             {
-                if (root.TryGetProperty("email", out var emailElem))
-                {
-                    var email = emailElem.GetString()?.Trim();
-                    if (BrowserProfileDetector.IsValidGoogleEmail(email))
-                    {
-                        _lastObservedEmailInWebView = email;
-                        PageLog($"Real-time candidate email captured via WebView message: {_lastObservedEmailInWebView}");
-                    }
-                }
-
-                if (root.TryGetProperty("name", out var nameElem))
-                {
-                    var name = nameElem.GetString()?.Trim();
-                    if (!string.IsNullOrWhiteSpace(name) && !name.Contains('%') && !name.Contains('@') && !name.Contains("http", StringComparison.OrdinalIgnoreCase))
-                    {
-                        _lastObservedNameInWebView = name;
-                        PageLog($"Real-time candidate name captured via WebView message: {_lastObservedNameInWebView}");
-                    }
-                }
+                MainWindow.CurrentInstance.AllowExternalAuthDeactivation = false;
             }
         }
-        catch (Exception ex)
+
+        switch (outcome.Status)
         {
-            PageLog($"GoogleAuthWebView_WebMessageReceived error: {ex.Message}");
+            case GoogleExternalAuthStatus.Success when outcome.Session != null:
+                await HandleExternalOAuthSuccessAsync(outcome.Session);
+                break;
+
+            case GoogleExternalAuthStatus.Cancelled:
+                PageLog("External Google OAuth flow was cancelled by user.");
+                RestoreUiAfterCancelledAuth();
+                break;
+
+            case GoogleExternalAuthStatus.AccessDenied:
+                PageLog($"External Google OAuth access denied: {outcome.ErrorMessage}");
+                GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+                SetGoogleSignInButtonVisualState("default");
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Sign-In Cancelled";
+                GoogleAuthErrorMessage.Text = outcome.ErrorMessage ?? "Google sign-in was cancelled in your browser. Click Try Again to select an account.";
+                try { App.BringToFront(); } catch { }
+                break;
+
+            case GoogleExternalAuthStatus.NotConfigured:
+                GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+                SetGoogleSignInButtonVisualState("default");
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Google OAuth Not Configured";
+                GoogleAuthErrorMessage.Text = outcome.ErrorMessage ?? "Configure config/oauth.local.json with your Google Cloud Desktop OAuth credentials.";
+                break;
+
+            case GoogleExternalAuthStatus.TimedOut:
+                GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+                SetGoogleSignInButtonVisualState("default");
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Sign-In Timed Out";
+                GoogleAuthErrorMessage.Text = outcome.ErrorMessage ?? "Google sign-in timed out before completing in your browser. Please try again.";
+                try { App.BringToFront(); } catch { }
+                break;
+
+            default:
+                GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+                SetGoogleSignInButtonVisualState("default");
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Google Sign-In Failed";
+                GoogleAuthErrorMessage.Text = outcome.ErrorMessage ?? "We could not verify your Google account. Please try again or use Campus Wi-Fi / Offline PIN.";
+                try { App.BringToFront(); } catch { }
+                break;
         }
     }
 
-    private async Task ProbeAndCaptureEmailFromWebViewAsync()
+    private async Task HandleExternalOAuthSuccessAsync(GoogleOAuthTokenResult session)
     {
-        if (GoogleAuthWebView.CoreWebView2 == null) return;
+        bool switchedEmail = false;
+
+        // If switching from another account, revoke old refresh token & wipe old avatar + WebView2 cookies
         try
         {
-            const string script = @"
-                (() => {
-                    function isValidEmail(e) {
-                        if (!e || typeof e !== 'string') return false;
-                        e = e.trim();
-                        if (e.length < 5 || e.length > 100) return false;
-                        if (e.includes(' ') || e.includes('/') || e.includes('\\') || e.includes('%') || 
-                            e.includes('null') || e.includes('gstatic') || e.includes('googleapis') || 
-                            e.includes(',') || e.includes(';') || e.includes('""') || e.includes('\'') ||
-                            e.includes('[') || e.includes(']') || e.includes('(') || e.includes(')')) return false;
-                        return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(e);
-                    }
-
-                    let email = '';
-                    let name = '';
-                    try {
-                        const profId = document.getElementById('profileIdentifier') ||
-                                       document.querySelector('[data-profile-identifier]') ||
-                                       document.querySelector('[data-email]') ||
-                                       document.querySelector('div[data-identifier]');
-                        if (profId) {
-                            const val = profId.value || profId.getAttribute('data-email') || profId.getAttribute('data-profile-identifier') || profId.getAttribute('data-identifier') || profId.textContent || '';
-                            if (isValidEmail(val)) email = val.trim();
-                        }
-
-                        if (!email) {
-                            const input = document.querySelector('input[type=""email""], input[name=""identifier""], #identifierId');
-                            if (input && input.value && isValidEmail(input.value)) {
-                                email = input.value.trim();
-                            }
-                        }
-
-                        if (!email) {
-                            const accountLinks = Array.from(document.querySelectorAll('a[aria-label], button[aria-label], div[aria-label]'));
-                            for (const el of accountLinks) {
-                                const label = el.getAttribute('aria-label') || '';
-                                if (!label.includes('@')) continue;
-                                const match = label.match(/^(?:Google Account:\s*)?(.*?)(?:\s*\((.*?@.*?)\)|\n\((.*?@.*?)\)|\s*\n\s*(.*?@.*?)$)/i);
-                                if (match) {
-                                    const cName = (match[1] || '').trim();
-                                    const cEmail = (match[2] || match[3] || match[4] || '').trim();
-                                    if (isValidEmail(cEmail)) {
-                                        email = cEmail;
-                                        if (cName && !cName.includes('%') && !cName.includes('@') && !cName.includes('http')) {
-                                            name = cName;
-                                        }
-                                        break;
-                                    }
-                                }
-                                const m = label.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}/);
-                                if (m && isValidEmail(m[0])) {
-                                    email = m[0].trim();
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (!email && document.body) {
-                            const headings = Array.from(document.querySelectorAll('header, [role=""heading""], div[data-item-id]'));
-                            for (const h of headings) {
-                                const text = h.textContent || '';
-                                const m = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}/);
-                                if (m && isValidEmail(m[0])) {
-                                    email = m[0].trim();
-                                    break;
-                                }
-                            }
-                        }
-                    } catch(e) {}
-                    return JSON.stringify({ email: email || '', name: name || '' });
-                })()
-            ";
-
-            string jsonResult = await GoogleAuthWebView.CoreWebView2.ExecuteScriptAsync(script);
-            if (!string.IsNullOrWhiteSpace(jsonResult) && jsonResult != "null")
+            var previousSession = _oauthSessionStore.LoadSession();
+            string? previousEmail = previousSession?.Email ?? _previousUser?.Email ?? _onboardingStore.GetAuthenticatedUser()?.Email;
+            if (!string.IsNullOrWhiteSpace(previousEmail) &&
+                !string.Equals(previousEmail.Trim(), session.User.Email.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                string unescaped = System.Text.Json.JsonSerializer.Deserialize<string>(jsonResult) ?? jsonResult;
-                using var doc = System.Text.Json.JsonDocument.Parse(unescaped);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("email", out var eElem))
-                {
-                    var probedEmail = eElem.GetString()?.Trim();
-                    if (BrowserProfileDetector.IsValidGoogleEmail(probedEmail))
-                    {
-                        _lastObservedEmailInWebView = probedEmail;
-                        PageLog($"Captured candidate email from WebView sign-in: {_lastObservedEmailInWebView}");
-                    }
-                }
-                if (root.TryGetProperty("name", out var nElem))
-                {
-                    var probedName = nElem.GetString()?.Trim();
-                    if (!string.IsNullOrWhiteSpace(probedName) && !probedName.Contains('%') && !probedName.Contains('@') && !probedName.Contains("http", StringComparison.OrdinalIgnoreCase))
-                    {
-                        _lastObservedNameInWebView = probedName;
-                    }
-                }
+                switchedEmail = true;
+            }
+
+            if (switchedEmail && !string.IsNullOrWhiteSpace(previousSession?.RefreshToken))
+            {
+                _ = PkceHelper.RevokeTokenAsync(previousSession.RefreshToken);
             }
         }
         catch { }
+
+        if (switchedEmail)
+        {
+            PageLog($"Account switched to {session.User.Email}. Clearing old cached avatar and shared ExamWebView Google cookies...");
+            ProfileAvatarLoader.ClearCache();
+            await ClearSharedWebViewCookiesAsync();
+            _isWebSessionSynced = false;
+        }
+
+        // Persist DPAPI-encrypted OAuth session before updating UI
+        _oauthSessionStore.SaveSession(session);
+
+        // Bring Klyro cleanly back to foreground automatically
+        try { App.BringToFront(); } catch { }
+
+        await CompleteGoogleAuthenticationAsync(session.User, "External Browser (OAuth 2.0 PKCE)");
     }
 
-    private void GoogleAuthWebView_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    private void CancelGoogleExternalAuth_Click(object sender, RoutedEventArgs e)
     {
-        e.Handled = true;
-        PageLog($"GoogleAuth requested new window for {e.Uri} - redirecting in-place.");
-        GoogleAuthWebView.CoreWebView2?.Navigate(e.Uri);
+        PageLog("User clicked Cancel on external Google OAuth waiting card.");
+        _oauthService.Cancel();
+        RestoreUiAfterCancelledAuth();
     }
 
-    private void ShowGoogleAuthFallback(CoreWebView2WebErrorStatus? errorStatus)
+    private void ReopenGoogleExternalAuth_Click(object sender, RoutedEventArgs e)
     {
-        GoogleWebViewLoading.Visibility = Visibility.Collapsed;
-        GoogleAuthFallbackOverlay.Visibility = Visibility.Visible;
+        PageLog("User clicked Re-open Browser on external Google OAuth waiting card.");
+        if (_oauthService.ReopenActiveAuthorizationUrl())
+        {
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.AllowExternalAuthDeactivation = true;
+            }
+            return;
+        }
+
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.AllowExternalAuthDeactivation = false;
+        }
+        GoogleSignIn_Click(sender, e);
+    }
+
+    private void RestoreUiAfterCancelledAuth()
+    {
+        GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+        GoogleAuthWaitingSpinner.IsActive = false;
+        GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
+
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.AllowExternalAuthDeactivation = false;
+        }
+
+        if (_isAccountSwitching && _previousUser != null)
+        {
+            var restoreUser = _previousUser;
+            bool returnToPreflight = _switchedFromPreflight;
+            _isAccountSwitching = false;
+            _switchedFromPreflight = false;
+            _isAuthCompleted = true;
+            _currentUser = restoreUser;
+            SetGoogleSignInButtonVisualState("default");
+
+            if (returnToPreflight)
+            {
+                UpdatePreflightCandidatePill(restoreUser);
+                AccountSetupStateGrid.Visibility = Visibility.Collapsed;
+                GoogleSigninBg.Opacity = 0.0;
+                PreflightScreenBg.Opacity = 1.0;
+                PreflightPrepareStateGrid.Visibility = Visibility.Visible;
+                PreflightPrepareStateGrid.Opacity = 1.0;
+            }
+            else
+            {
+                SetConnectedUser(restoreUser);
+                AccountSetupStateGrid.Visibility = Visibility.Collapsed;
+                AccountConnectedStateGrid.Visibility = Visibility.Visible;
+                AccountConnectedStateGrid.Opacity = 1.0;
+            }
+
+            PageLog($"Cancelled account switching. Restored previous user: {restoreUser.Email}");
+            return;
+        }
+
+        SetGoogleSignInButtonVisualState("default");
+    }
+
+    private void ShowCampusPortalFallback(CoreWebView2WebErrorStatus? errorStatus)
+    {
+        CampusPortalWebViewLoading.Visibility = Visibility.Collapsed;
+        CampusPortalFallbackOverlay.Visibility = Visibility.Visible;
 
         bool hasNet = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
         if (!hasNet)
         {
-            FallbackTitleText.Text = "Internet Connection Lost";
-            FallbackMessageText.Text = "Your device is not connected to any network. Please connect to Wi-Fi or plug in an Ethernet cable to continue with Google sign-in.";
-        }
-        else if (errorStatus == CoreWebView2WebErrorStatus.HostNameNotResolved ||
-                 errorStatus == CoreWebView2WebErrorStatus.CannotConnect ||
-                 errorStatus == CoreWebView2WebErrorStatus.ServerUnreachable)
-        {
-            FallbackTitleText.Text = "Campus Wi-Fi Portal Required";
-            FallbackMessageText.Text = "Unable to reach Google servers. If you are on a university or lab network, you may need to authenticate through the campus Wi-Fi portal first.";
+            FallbackTitleText.Text = "Network Adapter Offline";
+            FallbackMessageText.Text = "Your device is not connected to Wi-Fi or Ethernet. Connect to the campus network and try again.";
         }
         else if (errorStatus == CoreWebView2WebErrorStatus.Timeout)
         {
-            FallbackTitleText.Text = "Connection Timed Out";
-            FallbackMessageText.Text = "Google's authentication servers did not respond in time. Please check your connection and try again.";
+            FallbackTitleText.Text = "Campus Portal Timed Out";
+            FallbackMessageText.Text = "The campus Wi-Fi portal did not respond in time. Verify your Wi-Fi connection or use the offline invigilator PIN.";
         }
         else
         {
-            FallbackTitleText.Text = "Google Authentication Unavailable";
-            FallbackMessageText.Text = "We encountered a temporary disruption while establishing a secure handshake with Google. Please try again or use the offline invigilator option.";
+            FallbackTitleText.Text = "Campus Wi-Fi Portal Unavailable";
+            FallbackMessageText.Text = "Unable to reach the campus Wi-Fi portal. Verify you are connected to campus Wi-Fi or use the offline invigilator PIN.";
         }
     }
 
     private void FallbackRetry_Click(object sender, RoutedEventArgs e)
     {
-        GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
-        GoogleWebViewLoading.Visibility = Visibility.Visible;
-        SetOverlayHeaderMode(false, "Sign in with Google", "· accounts.google.com");
-        GoogleAuthWebView.CoreWebView2?.Navigate("https://accounts.google.com/ServiceLogin");
-    }
-
-    private void FallbackPortal_Click(object sender, RoutedEventArgs e)
-    {
-        OpenCampusPortalInWebView();
+        CampusPortalFallbackOverlay.Visibility = Visibility.Collapsed;
+        CampusPortalWebViewLoading.Visibility = Visibility.Visible;
+        SetPortalOverlayHeader("Campus Wi-Fi Portal", _config.Network.PortalUrl);
+        CampusPortalWebView.CoreWebView2?.Navigate(_config.Network.PortalUrl);
     }
 
     private void OpenCampusPortalFromCard_Click(object sender, RoutedEventArgs e)
@@ -1732,25 +1687,57 @@ public sealed partial class LaunchPage : Page
     private async void OpenCampusPortalInWebView()
     {
         GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
-        GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
-        GoogleAuthOverlay.Visibility = Visibility.Visible;
-        GoogleAuthOverlay.Opacity = 1.0;
-        GoogleWebViewLoading.Visibility = Visibility.Visible;
+        CampusPortalFallbackOverlay.Visibility = Visibility.Collapsed;
+        CampusPortalOverlay.Visibility = Visibility.Visible;
+        CampusPortalOverlay.Opacity = 1.0;
+        CampusPortalWebViewLoading.Visibility = Visibility.Visible;
 
-        SetOverlayHeaderMode(true, "Campus Wi-Fi Portal", $"· {_config.Network.PortalUrl}");
+        SetPortalOverlayHeader("Campus Wi-Fi Portal", _config.Network.PortalUrl);
 
-        if (!_isGoogleAuthInitialized)
+        try
         {
-            var env = await WebViewEnvironmentHelper.GetOrCreateSharedEnvironmentAsync();
-            await GoogleAuthWebView.EnsureCoreWebView2Async(env);
-            if (GoogleAuthWebView.CoreWebView2 != null)
+            if (!_isCampusPortalInitialized)
             {
-                WebViewEnvironmentHelper.ConfigureStandardSettings(GoogleAuthWebView.CoreWebView2.Settings, false);
+                var env = await WebViewEnvironmentHelper.GetOrCreateSharedEnvironmentAsync();
+                await CampusPortalWebView.EnsureCoreWebView2Async(env);
+                if (CampusPortalWebView.CoreWebView2 != null)
+                {
+                    WebViewEnvironmentHelper.ConfigureStandardSettings(CampusPortalWebView.CoreWebView2.Settings, false);
+                    CampusPortalWebView.CoreWebView2.NavigationCompleted += (s, args) =>
+                    {
+                        CampusPortalWebViewLoading.Visibility = Visibility.Collapsed;
+                        if (!args.IsSuccess)
+                        {
+                            ShowCampusPortalFallback(args.WebErrorStatus);
+                        }
+                    };
+                    CampusPortalWebView.CoreWebView2.NewWindowRequested += (s, args) =>
+                    {
+                        args.Handled = true;
+                        CampusPortalWebView.CoreWebView2?.Navigate(args.Uri);
+                    };
+                    CampusPortalWebView.CoreWebView2.ProcessFailed += (s, args) =>
+                    {
+                        PageLog($"CampusPortal WebView2 process failed: {args.ProcessFailedKind}");
+                        ShowCampusPortalFallback(null);
+                    };
+                }
+                _isCampusPortalInitialized = true;
             }
-            _isGoogleAuthInitialized = true;
-        }
 
-        GoogleAuthWebView.CoreWebView2?.Navigate(_config.Network.PortalUrl);
+            CampusPortalWebView.CoreWebView2?.Navigate(_config.Network.PortalUrl);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"OpenCampusPortalInWebView error: {ex.Message}");
+            ShowCampusPortalFallback(null);
+        }
+    }
+
+    private void CloseCampusPortal_Click(object sender, RoutedEventArgs e)
+    {
+        CampusPortalFallbackOverlay.Visibility = Visibility.Collapsed;
+        CampusPortalOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void OpenInvigilatorBypass_Click(object sender, RoutedEventArgs e)
@@ -1847,7 +1834,7 @@ public sealed partial class LaunchPage : Page
             PageLog("Invigilator PIN successfully verified. Authorizing offline examination session.");
 
             InvigilatorBypassModal.Visibility = Visibility.Collapsed;
-            GoogleAuthOverlay.Visibility = Visibility.Collapsed;
+            CampusPortalOverlay.Visibility = Visibility.Collapsed;
 
             // Update button to authorized state
             SetGoogleSignInButtonVisualState("invigilator");
@@ -1872,122 +1859,46 @@ public sealed partial class LaunchPage : Page
         }
     }
 
-    private void GoogleAuthWebView_SourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
-    {
-        CheckGoogleAuthCompletionAsync();
-    }
-
-    private async void CheckGoogleAuthCompletionAsync()
-    {
-        if (_isAuthCompleted || GoogleAuthWebView.CoreWebView2 == null) return;
-
-        try
-        {
-            var uri = GoogleAuthWebView.Source?.ToString() ?? "";
-            PageLog($"Checking auth status on URI: {uri}");
-
-            if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsedUri)) return;
-
-            // Check for Google authentication session cookies in the profile
-            var cookieManager = GoogleAuthWebView.CoreWebView2.CookieManager;
-            var cookies = await cookieManager.GetCookiesAsync("https://accounts.google.com");
-            bool hasAuthCookies = cookies.Any(c => c.Name is "SID" or "SSID" or "SAPISID" or "HSID" or "__Secure-1PSID");
-
-            if (!hasAuthCookies)
-            {
-                return;
-            }
-
-            bool isMyAccountHost = parsedUri.Host.Equals("myaccount.google.com", StringComparison.OrdinalIgnoreCase);
-            bool isManageAccountPath = parsedUri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase) &&
-                                       parsedUri.AbsolutePath.IndexOf("ManageAccount", StringComparison.OrdinalIgnoreCase) >= 0;
-
-            // If authenticated with cookies but currently on intermediate Google redirects (CheckCookie, gds.google.com, etc.)
-            if (!isMyAccountHost && !isManageAccountPath)
-            {
-                if (parsedUri.Host.Contains("gds.google.com", StringComparison.OrdinalIgnoreCase) ||
-                    parsedUri.AbsolutePath.Contains("CheckCookie", StringComparison.OrdinalIgnoreCase) ||
-                    parsedUri.AbsolutePath.Contains("LoginDoneHtml", StringComparison.OrdinalIgnoreCase) ||
-                    (parsedUri.Host.EndsWith("google.com", StringComparison.OrdinalIgnoreCase) && parsedUri.AbsolutePath == "/"))
-                {
-                    PageLog($"Auth cookies detected on intermediate page ({uri}). Redirecting WebView2 to myaccount.google.com for profile extraction...");
-                    GoogleAuthWebView.CoreWebView2.Navigate("https://myaccount.google.com/");
-                }
-                return;
-            }
-
-            // We have reached myaccount.google.com or accounts.google.com/ManageAccount WITH active session cookies!
-            PageLog($"Reached authenticated account portal: {uri}. Proceeding to extract user profile...");
-            AuthenticatedUser? initialCandidate = null;
-            if (BrowserProfileDetector.IsValidGoogleEmail(_lastObservedEmailInWebView))
-            {
-                initialCandidate = new AuthenticatedUser
-                {
-                    Email = _lastObservedEmailInWebView!.Trim(),
-                    DisplayName = !string.IsNullOrWhiteSpace(_lastObservedNameInWebView) &&
-                                  !_lastObservedNameInWebView.Contains('%') &&
-                                  !_lastObservedNameInWebView.Contains('@')
-                        ? _lastObservedNameInWebView.Trim()
-                        : BrowserProfileDetector.FormatCleanDisplayName(null, _lastObservedEmailInWebView!.Trim()),
-                    AuthenticatedAt = DateTime.UtcNow
-                };
-            }
-            await CompleteGoogleAuthenticationAsync(initialCandidate, "In-App WebView");
-        }
-        catch (Exception ex)
-        {
-            PageLog($"CheckGoogleAuthCompletionAsync error: {ex}");
-        }
-    }
-
-    private Task CompleteGoogleAuthenticationAsync(string? fallbackEmail, string source)
-    {
-        var initialUser = BrowserProfileDetector.IsValidGoogleEmail(fallbackEmail)
-            ? new AuthenticatedUser
-            {
-                Email = fallbackEmail!.Trim(),
-                DisplayName = BrowserProfileDetector.FormatCleanDisplayName(null, fallbackEmail.Trim()),
-                AuthenticatedAt = DateTime.UtcNow
-            }
-            : null;
-
-        return CompleteGoogleAuthenticationAsync(initialUser, source);
-    }
-
-    private async Task CompleteGoogleAuthenticationAsync(AuthenticatedUser? initialUser, string source)
+    private async Task CompleteGoogleAuthenticationAsync(AuthenticatedUser user, string source)
     {
         if (_isAuthCompleted && !_isAccountSwitching) return;
 
-        // Dynamically extract authentic profile details without hardcoded fallbacks
-        var user = await ExtractGoogleUserProfileAsync(initialUser);
-
-        if (!BrowserProfileDetector.IsValidGoogleEmail(user.Email))
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(user.Email))
         {
-            PageLog($"Google authentication extraction failed: email is invalid ('{user.Email}'). Aborting transition.");
+            PageLog($"Google authentication verification failed: email is invalid ('{user.Email}'). Aborting transition.");
             _isAuthCompleted = false;
-            _isBrowserAuthInProgress = false;
+            _isExternalOAuthInProgress = false;
             SetGoogleSignInButtonVisualState("default");
 
-            GoogleAuthOverlay.Visibility = Visibility.Collapsed;
-            BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
+            CampusPortalOverlay.Visibility = Visibility.Collapsed;
+            GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
             GoogleAuthErrorCard.Visibility = Visibility.Visible;
             GoogleAuthErrorTitle.Text = "Authentication Verification Required";
-            GoogleAuthErrorMessage.Text = "We were unable to verify your Google Account credentials. Please sign in again or use system browser sign-in.";
+            GoogleAuthErrorMessage.Text = "We were unable to verify your Google account identity. Please click Try Again.";
             return;
         }
 
+        user.Email = user.Email.Trim();
+        user.DisplayName = GoogleIdentityValidator.FormatCleanDisplayName(user.DisplayName, user.Email);
+        if (string.IsNullOrWhiteSpace(user.Id))
+        {
+            user.Id = !string.IsNullOrWhiteSpace(user.GoogleSub) ? user.GoogleSub : Guid.NewGuid().ToString("N");
+        }
+
         _isAuthCompleted = true;
-        _isBrowserAuthInProgress = false;
+        _isExternalOAuthInProgress = false;
         _currentUser = user;
         _isAccountSwitching = false;
+        _switchedFromPreflight = false;
         _onboardingStore.SaveAuthenticatedUser(user);
         PageLog($"Google authentication successfully completed, persisted, and verified via {source} for {user.Email} ({user.DisplayName}) [Sub: {user.GoogleSub}]!");
 
         // Hide overlays and waiting cards
-        GoogleAuthOverlay.Visibility = Visibility.Collapsed;
-        BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
+        CampusPortalOverlay.Visibility = Visibility.Collapsed;
+        CampusPortalFallbackOverlay.Visibility = Visibility.Collapsed;
+        GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
+        GoogleAuthWaitingSpinner.IsActive = false;
         GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
-        GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
 
         // Update button to success state briefly
         SetGoogleSignInButtonVisualState("success");
@@ -2009,249 +1920,14 @@ public sealed partial class LaunchPage : Page
         }
     }
 
-    private async Task<AuthenticatedUser> ExtractGoogleUserProfileAsync(AuthenticatedUser? initialUser)
-    {
-        var user = new AuthenticatedUser
-        {
-            Email = BrowserProfileDetector.IsValidGoogleEmail(initialUser?.Email) ? initialUser!.Email.Trim() : string.Empty,
-            DisplayName = initialUser?.DisplayName ?? string.Empty,
-            PhotoUrl = initialUser?.PhotoUrl,
-            Id = !string.IsNullOrWhiteSpace(initialUser?.GoogleSub) ? initialUser.GoogleSub : (initialUser?.Id ?? string.Empty),
-            GoogleSub = !string.IsNullOrWhiteSpace(initialUser?.GoogleSub) ? initialUser.GoogleSub : (initialUser?.Id ?? string.Empty),
-            GivenName = initialUser?.GivenName,
-            FamilyName = initialUser?.FamilyName,
-            HostedDomain = initialUser?.HostedDomain
-        };
-
-        // If initialUser already has a valid authenticated email (e.g. from System Browser callback,
-        // bridge selection, or OAuth code exchange), preserve it and do not allow in-app WebView2 DOM to overwrite it.
-        bool hasAuthenticatedInitialUser = BrowserProfileDetector.IsValidGoogleEmail(initialUser?.Email);
-
-        // If email not set from initialUser, check if we observed a valid email from the sign-in interaction
-        if (!hasAuthenticatedInitialUser && string.IsNullOrWhiteSpace(user.Email) && BrowserProfileDetector.IsValidGoogleEmail(_lastObservedEmailInWebView))
-        {
-            user.Email = _lastObservedEmailInWebView!.Trim();
-            PageLog($"Pre-seeded user email from captured sign-in credential: {user.Email}");
-        }
-
-        if (string.IsNullOrWhiteSpace(user.DisplayName) && !string.IsNullOrWhiteSpace(_lastObservedNameInWebView) &&
-            !_lastObservedNameInWebView.Contains('%') && !_lastObservedNameInWebView.Contains('@'))
-        {
-            user.DisplayName = _lastObservedNameInWebView.Trim();
-        }
-
-        // Only poll WebView2 DOM if:
-        // 1. We don't already have a verified user from an external browser / bridge callback, AND
-        // 2. The in-app WebView is initialized and active
-        if (!hasAuthenticatedInitialUser && GoogleAuthWebView.CoreWebView2 != null)
-        {
-            const string extractionScript = @"
-                (() => {
-                    function isValidEmail(e) {
-                        if (!e || typeof e !== 'string') return false;
-                        e = e.trim();
-                        if (e.length < 5 || e.length > 100) return false;
-                        if (e.includes(' ') || e.includes('/') || e.includes('\\') || e.includes('%') || 
-                            e.includes('null') || e.includes('gstatic') || e.includes('googleapis') || 
-                            e.includes(',') || e.includes(';') || e.includes('""') || e.includes('\'') ||
-                            e.includes('[') || e.includes(']') || e.includes('(') || e.includes(')')) return false;
-                        return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(e);
-                    }
-
-                    let email = '';
-                    let name = '';
-                    let photo = '';
-
-                    try {
-                        // A. Account badge aria-label: 'Google Account: First Last (email@domain.com)'
-                        const accountLinks = Array.from(document.querySelectorAll('a[aria-label], button[aria-label], div[aria-label]'));
-                        for (const el of accountLinks) {
-                            const label = el.getAttribute('aria-label') || '';
-                            if (!label.includes('@')) continue;
-
-                            const match = label.match(/^(?:Google Account:\s*)?(.*?)(?:\s*\((.*?@.*?)\)|\n\((.*?@.*?)\)|\s*\n\s*(.*?@.*?)$)/i);
-                            if (match) {
-                                const cName = (match[1] || '').trim();
-                                const cEmail = (match[2] || match[3] || match[4] || '').trim();
-                                if (isValidEmail(cEmail)) {
-                                    email = cEmail;
-                                    if (cName && !cName.includes('%') && !cName.includes('@') && !cName.includes('http') && cName.length < 60) {
-                                        name = cName;
-                                    }
-                                    break;
-                                }
-                            }
-
-                            const m = label.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}/);
-                            if (m && isValidEmail(m[0])) {
-                                email = m[0].trim();
-                                break;
-                            }
-                        }
-
-                        // B. data-email attribute
-                        if (!email) {
-                            const dataEl = document.querySelector('[data-email]');
-                            if (dataEl) {
-                                const val = dataEl.getAttribute('data-email') || '';
-                                if (isValidEmail(val)) email = val.trim();
-                            }
-                        }
-
-                        // C. Header / Greeting name: 'Welcome, Jane Doe' or 'Welcome Jane Doe'
-                        if (!name) {
-                            const headings = Array.from(document.querySelectorAll('h1, h2, div[role=""heading""]'));
-                            for (const h of headings) {
-                                const text = (h.textContent || '').trim();
-                                if (/^Welcome,\s+/i.test(text)) {
-                                    const parsed = text.replace(/^Welcome,\s+/i, '').trim();
-                                    if (parsed && !parsed.includes('%') && !parsed.includes('@') && !parsed.includes('http') && parsed.length < 60) {
-                                        name = parsed;
-                                        break;
-                                    }
-                                } else if (/^Welcome\s+/i.test(text)) {
-                                    const parsed = text.replace(/^Welcome\s+/i, '').trim();
-                                    if (parsed && !parsed.includes('%') && !parsed.includes('@') && !parsed.includes('http') && parsed.length < 60) {
-                                        name = parsed;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        // D. Profile photo
-                        const imgEls = Array.from(document.querySelectorAll('img[src*=""googleusercontent.com""], img[src*=""profile""], img[alt*=""profile"" i]'));
-                        for (const img of imgEls) {
-                            const src = img.src || '';
-                            if (src && (src.includes('googleusercontent.com') || src.includes('avatar') || src.includes('photos')) && !src.endsWith('.svg') && !src.includes('cleardot.gif')) {
-                                photo = src;
-                                break;
-                            }
-                        }
-                    } catch(e) {}
-
-                    return JSON.stringify({ email: email || '', name: name || '', photo: photo || '' });
-                })()
-            ";
-
-            for (int attempt = 1; attempt <= 6; attempt++)
-            {
-                try
-                {
-                    string jsonResult = await GoogleAuthWebView.CoreWebView2.ExecuteScriptAsync(extractionScript);
-                    if (!string.IsNullOrWhiteSpace(jsonResult) && jsonResult != "null")
-                    {
-                        string unescaped = System.Text.Json.JsonSerializer.Deserialize<string>(jsonResult) ?? jsonResult;
-                        using var doc = System.Text.Json.JsonDocument.Parse(unescaped);
-                        var root = doc.RootElement;
-                        if (root.TryGetProperty("email", out var eElem))
-                        {
-                            var extractedEmail = eElem.GetString()?.Trim();
-                            if (BrowserProfileDetector.IsValidGoogleEmail(extractedEmail))
-                            {
-                                if (string.IsNullOrWhiteSpace(user.Email))
-                                {
-                                    user.Email = extractedEmail!;
-                                }
-                                else if (!string.Equals(user.Email, extractedEmail, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    PageLog($"DOM extraction found email '{extractedEmail}', but candidate is already authenticated as '{user.Email}'. Ignoring mismatched WebView DOM.");
-                                    continue;
-                                }
-                            }
-                        }
-                        if (root.TryGetProperty("name", out var nElem))
-                        {
-                            var extractedName = nElem.GetString()?.Trim();
-                            if (!string.IsNullOrWhiteSpace(extractedName) &&
-                                !extractedName.Contains('%') &&
-                                !extractedName.Contains('@') &&
-                                !extractedName.Contains("http", StringComparison.OrdinalIgnoreCase))
-                            {
-                                user.DisplayName = extractedName;
-                            }
-                        }
-                        if (root.TryGetProperty("photo", out var pElem))
-                        {
-                            var extractedPhoto = pElem.GetString()?.Trim();
-                            if (!string.IsNullOrWhiteSpace(extractedPhoto) && extractedPhoto.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                            {
-                                user.PhotoUrl = extractedPhoto;
-                            }
-                        }
-                    }
-
-                    if (BrowserProfileDetector.IsValidGoogleEmail(user.Email) && !string.IsNullOrWhiteSpace(user.DisplayName))
-                    {
-                        PageLog($"Successfully extracted user profile from WebView2 DOM on attempt {attempt}: {user.Email} ({user.DisplayName})");
-                        break;
-                    }
-
-                    if (BrowserProfileDetector.IsValidGoogleEmail(user.Email) && attempt >= 3)
-                    {
-                        PageLog($"Extracted verified email on attempt {attempt}: {user.Email} - proceeding with formatted display name.");
-                        break;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    PageLog($"DOM extraction attempt {attempt} error: {ex.Message}");
-                }
-
-                if (attempt < 6)
-                {
-                    await Task.Delay(300);
-                }
-            }
-        }
-
-        // Final verification & fallbacks
-        if (!BrowserProfileDetector.IsValidGoogleEmail(user.Email))
-        {
-            if (BrowserProfileDetector.IsValidGoogleEmail(initialUser?.Email))
-            {
-                user.Email = initialUser!.Email.Trim();
-                PageLog($"Using verified initial email: {user.Email}");
-            }
-            else if (BrowserProfileDetector.IsValidGoogleEmail(_lastObservedEmailInWebView))
-            {
-                user.Email = _lastObservedEmailInWebView!.Trim();
-                PageLog($"Using verified observed sign-in email from WebView: {user.Email}");
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(user.DisplayName))
-        {
-            if (!string.IsNullOrWhiteSpace(_lastObservedNameInWebView) &&
-                !_lastObservedNameInWebView.Contains('%') &&
-                !_lastObservedNameInWebView.Contains('@'))
-            {
-                user.DisplayName = _lastObservedNameInWebView.Trim();
-            }
-        }
-
-        user.DisplayName = BrowserProfileDetector.FormatCleanDisplayName(user.DisplayName, user.Email);
-        if (string.IsNullOrWhiteSpace(user.Id))
-        {
-            user.Id = Guid.NewGuid().ToString("N");
-        }
-
-        return user;
-    }
-
-    private static string FormatNameFromEmail(string email)
-    {
-        return BrowserProfileDetector.FormatCleanDisplayName(null, email);
-    }
-
     private void SetConnectedUser(AuthenticatedUser user)
     {
         _currentUser = user;
 
-        var cleanEmail = BrowserProfileDetector.IsValidGoogleEmail(user.Email) ? user.Email.Trim() : string.Empty;
+        var cleanEmail = GoogleIdentityValidator.IsValidGoogleEmail(user.Email) ? user.Email.Trim() : string.Empty;
         var cleanName = !string.IsNullOrWhiteSpace(user.DisplayName) && !user.DisplayName.Contains('%') && !user.DisplayName.Contains('@')
             ? user.DisplayName.Trim()
-            : (!string.IsNullOrWhiteSpace(cleanEmail) ? BrowserProfileDetector.FormatCleanDisplayName(null, cleanEmail) : "Candidate");
+            : (!string.IsNullOrWhiteSpace(cleanEmail) ? GoogleIdentityValidator.FormatCleanDisplayName(null, cleanEmail) : "Candidate");
 
         user.DisplayName = cleanName;
         user.Email = cleanEmail;
@@ -2261,22 +1937,248 @@ public sealed partial class LaunchPage : Page
         ConnectedUserInitials.Text = user.GetInitials();
         ConnectedUserInitials.Visibility = Visibility.Visible;
         ConnectedUserPhotoBorder.Visibility = Visibility.Collapsed;
+        ConnectedUserPhotoBrush.ImageSource = null;
 
-        if (!string.IsNullOrWhiteSpace(user.PhotoUrl) && Uri.TryCreate(user.PhotoUrl, UriKind.Absolute, out var photoUri))
+        int seq = Interlocked.Increment(ref _connectedAvatarSeq);
+        _ = LoadConnectedUserAvatarAsync(user.PhotoUrl, seq);
+        _ = RefreshWebSessionStatusForScreen4Async(cleanEmail);
+    }
+
+    private async Task LoadConnectedUserAvatarAsync(string? photoUrl, int seq)
+    {
+        try
         {
-            try
+            var bitmap = await ProfileAvatarLoader.LoadBitmapAsync(photoUrl, 104);
+            if (seq != _connectedAvatarSeq) return;
+
+            if (bitmap != null)
             {
-                ConnectedUserPhotoBrush.ImageSource = new BitmapImage(photoUri);
+                ConnectedUserPhotoBrush.ImageSource = bitmap;
+                ConnectedUserPhotoBorder.Visibility = Visibility.Visible;
+                ConnectedUserInitials.Visibility = Visibility.Collapsed;
+                PageLog("Screen 4 profile photo decoded and displayed cleanly.");
             }
-            catch
-            {
-                ConnectedUserPhotoBrush.ImageSource = null;
-            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"LoadConnectedUserAvatarAsync error: {ex.Message}");
+        }
+    }
+
+    private async Task RefreshWebSessionStatusForScreen4Async(string email)
+    {
+        bool synced = await CheckSharedWebSessionSyncedAsync(email);
+        _isWebSessionSynced = synced;
+        ApplyScreen4WebSessionUi(synced);
+    }
+
+    private void ApplyScreen4WebSessionUi(bool isSynced)
+    {
+        if (isSynced)
+        {
+            WebSessionStatusDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            WebSessionStatusText.Text = "Web session synced — CodeChef & Google Forms will recognize your account automatically.";
+            ContinueLabel.Text = "Continue";
+            SkipWebSessionButton.Visibility = Visibility.Collapsed;
         }
         else
         {
-            ConnectedUserPhotoBrush.ImageSource = null;
+            WebSessionStatusDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+            WebSessionStatusText.Text = "One-time step: link inside Klyro so CodeChef & Google Forms sign in automatically.";
+            ContinueLabel.Text = "Connect Web Session & Continue";
+            SkipWebSessionButton.Visibility = Visibility.Visible;
         }
+    }
+
+    private async Task EnsureWebSessionWebViewInitializedAsync()
+    {
+        if (_isWebSessionWebViewInitialized && WebSessionWebView.CoreWebView2 != null)
+        {
+            return;
+        }
+
+        var env = await WebViewEnvironmentHelper.GetOrCreateSharedEnvironmentAsync();
+        await WebSessionWebView.EnsureCoreWebView2Async(env);
+        if (WebSessionWebView.CoreWebView2 != null)
+        {
+            WebViewEnvironmentHelper.ConfigureStandardSettings(WebSessionWebView.CoreWebView2.Settings, false);
+            WebSessionWebView.CoreWebView2.NavigationCompleted += WebSessionWebView_NavigationCompleted;
+            WebSessionWebView.CoreWebView2.SourceChanged += WebSessionWebView_SourceChanged;
+            WebSessionWebView.CoreWebView2.NewWindowRequested += (s, args) =>
+            {
+                args.Handled = true;
+                WebSessionWebView.CoreWebView2?.Navigate(args.Uri);
+            };
+        }
+        _isWebSessionWebViewInitialized = true;
+    }
+
+    private async Task ClearSharedWebViewCookiesAsync()
+    {
+        try
+        {
+            await EnsureWebSessionWebViewInitializedAsync();
+            WebViewEnvironmentHelper.ClearAllWebSessionCookies(WebSessionWebView.CoreWebView2);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"ClearSharedWebViewCookiesAsync error: {ex.Message}");
+        }
+    }
+
+    private async Task<bool> CheckSharedWebSessionSyncedAsync(string? email)
+    {
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            return false;
+        }
+
+        if (!_onboardingStore.IsWebSessionConnectedFor(email))
+        {
+            return false;
+        }
+
+        try
+        {
+            await EnsureWebSessionWebViewInitializedAsync();
+            return await WebViewEnvironmentHelper.HasActiveGoogleWebSessionAsync(WebSessionWebView.CoreWebView2);
+        }
+        catch
+        {
+            // If offline / WebView2 busy, trust saved matching email metadata
+            return true;
+        }
+    }
+
+    private async Task LaunchWebSessionSyncAsync(bool continueToPreflightOnSuccess)
+    {
+        string email = _currentUser?.Email?.Trim() ?? string.Empty;
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            return;
+        }
+
+        _continueToPreflightAfterWebSync = continueToPreflightOnSuccess;
+        _isWebSessionSyncActive = true;
+
+        WebSessionOverlaySubtitle.Text = $"Sign in as {email} for CodeChef & Google Forms";
+        WebSessionLoadingOverlay.Visibility = Visibility.Visible;
+        WebSessionOverlay.Visibility = Visibility.Visible;
+        WebSessionOverlay.Opacity = 1.0;
+
+        try
+        {
+            await EnsureWebSessionWebViewInitializedAsync();
+
+            if (_onboardingStore.IsWebSessionConnectedFor(email) &&
+                await WebViewEnvironmentHelper.HasActiveGoogleWebSessionAsync(WebSessionWebView.CoreWebView2))
+            {
+                await CompleteWebSessionSyncAsync(email);
+                return;
+            }
+
+            // Clear any unlinked/stale WebView2 cookies before launching ServiceLogin for the new candidate
+            WebViewEnvironmentHelper.ClearAllWebSessionCookies(WebSessionWebView.CoreWebView2);
+
+            string serviceLoginUrl = $"https://accounts.google.com/ServiceLogin?Email={Uri.EscapeDataString(email)}&continue={Uri.EscapeDataString("https://myaccount.google.com/")}";
+            PageLog($"Launching one-time Google Web Session sync for {email}...");
+            WebSessionWebView.CoreWebView2?.Navigate(serviceLoginUrl);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"LaunchWebSessionSyncAsync error: {ex.Message}");
+            CloseWebSessionOverlay();
+        }
+    }
+
+    private void WebSessionWebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        WebSessionLoadingOverlay.Visibility = Visibility.Collapsed;
+        if (!_isWebSessionSyncActive) return;
+        if (!e.IsSuccess)
+        {
+            PageLog($"WebSessionWebView navigation status: {e.WebErrorStatus}");
+            return;
+        }
+        _ = CheckWebSessionSyncCompletionAsync();
+    }
+
+    private void WebSessionWebView_SourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
+    {
+        if (!_isWebSessionSyncActive) return;
+        _ = CheckWebSessionSyncCompletionAsync();
+    }
+
+    private async Task CheckWebSessionSyncCompletionAsync()
+    {
+        if (!_isWebSessionSyncActive || WebSessionWebView.CoreWebView2 == null) return;
+
+        try
+        {
+            string uri = WebSessionWebView.Source?.ToString() ?? string.Empty;
+            if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsedUri)) return;
+
+            bool hasAuthCookies = await WebViewEnvironmentHelper.HasActiveGoogleWebSessionAsync(WebSessionWebView.CoreWebView2);
+            if (!hasAuthCookies) return;
+
+            bool isMyAccountHost = parsedUri.Host.StartsWith("myaccount.google.", StringComparison.OrdinalIgnoreCase);
+            bool isManageAccount = parsedUri.Host.StartsWith("accounts.google.", StringComparison.OrdinalIgnoreCase) &&
+                                   parsedUri.AbsolutePath.Contains("ManageAccount", StringComparison.OrdinalIgnoreCase);
+
+            if (!isMyAccountHost && !isManageAccount)
+            {
+                if (parsedUri.Host.Contains("gds.google.com", StringComparison.OrdinalIgnoreCase) ||
+                    parsedUri.AbsolutePath.Contains("CheckCookie", StringComparison.OrdinalIgnoreCase) ||
+                    parsedUri.AbsolutePath.Contains("LoginDoneHtml", StringComparison.OrdinalIgnoreCase))
+                {
+                    WebSessionWebView.CoreWebView2.Navigate("https://myaccount.google.com/");
+                }
+                return;
+            }
+
+            string email = _currentUser?.Email?.Trim() ?? string.Empty;
+            if (GoogleIdentityValidator.IsValidGoogleEmail(email))
+            {
+                await CompleteWebSessionSyncAsync(email);
+            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"CheckWebSessionSyncCompletionAsync error: {ex.Message}");
+        }
+    }
+
+    private async Task CompleteWebSessionSyncAsync(string email)
+    {
+        if (!_isWebSessionSyncActive) return;
+        _isWebSessionSyncActive = false;
+        _isWebSessionSynced = true;
+        _onboardingStore.MarkWebSessionConnected(email);
+
+        PageLog($"Google Web Session synced in persistent ExamWebView profile for {email}.");
+        CloseWebSessionOverlay();
+        ApplyScreen4WebSessionUi(true);
+        ApplyScreen5WebSessionUi(true);
+
+        if (_continueToPreflightAfterWebSync)
+        {
+            _continueToPreflightAfterWebSync = false;
+            await TransitionToPreflightPrepareAsync();
+        }
+    }
+
+    private void CloseWebSessionOverlay_Click(object sender, RoutedEventArgs e)
+    {
+        CloseWebSessionOverlay();
+    }
+
+    private void CloseWebSessionOverlay()
+    {
+        _isWebSessionSyncActive = false;
+        _continueToPreflightAfterWebSync = false;
+        WebSessionLoadingOverlay.Visibility = Visibility.Collapsed;
+        WebSessionOverlay.Visibility = Visibility.Collapsed;
+        WebSessionOverlay.Opacity = 0.0;
     }
 
     private async Task TransitionToAccountConnectedAsync(AuthenticatedUser user)
@@ -2284,18 +2186,37 @@ public sealed partial class LaunchPage : Page
         PageLog($"TransitionToAccountConnectedAsync entered for {user.Email} ({user.DisplayName}).");
         SetConnectedUser(user);
 
-        // Hide overlay if open
-        GoogleAuthOverlay.Visibility = Visibility.Collapsed;
-        BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
+        // Hide overlays if open
+        CampusPortalOverlay.Visibility = Visibility.Collapsed;
+        GoogleAuthWaitingCard.Visibility = Visibility.Collapsed;
 
         await AnimateStateTransitionAsync(AccountSetupStateGrid, AccountConnectedStateGrid);
         PageLog("Screen 4 (Account Connected) transition complete.");
     }
 
-    private void ContinueButton_Click(object sender, RoutedEventArgs e)
+    private async void ContinueButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_isWebSessionSynced && System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+        {
+            PageLog("Continue clicked on Screen 4 with unsynced web session — opening one-time Google Web Session sync.");
+            await LaunchWebSessionSyncAsync(continueToPreflightOnSuccess: true);
+            return;
+        }
+
         PageLog("Continue clicked on Screen 4. Transitioning to Screen 5: Prepare your environment.");
+        await TransitionToPreflightPrepareAsync();
+    }
+
+    private void SkipWebSession_Click(object sender, RoutedEventArgs e)
+    {
+        PageLog("User chose 'Skip for now' on Screen 4 web session sync. Transitioning to Screen 5.");
         _ = TransitionToPreflightPrepareAsync();
+    }
+
+    private async void PreflightSyncWebSession_Click(object sender, RoutedEventArgs e)
+    {
+        PageLog("User clicked 'Sync now' on Screen 5 web session status bar.");
+        await LaunchWebSessionSyncAsync(continueToPreflightOnSuccess: false);
     }
 
     private async Task TransitionToPreflightPrepareAsync()
@@ -2904,78 +2825,91 @@ public sealed partial class LaunchPage : Page
     {
         if (user != null && (!string.IsNullOrWhiteSpace(user.Email) || !string.IsNullOrWhiteSpace(user.DisplayName)))
         {
-            var cleanEmail = BrowserProfileDetector.IsValidGoogleEmail(user.Email) ? user.Email.Trim() : string.Empty;
+            var cleanEmail = GoogleIdentityValidator.IsValidGoogleEmail(user.Email) ? user.Email.Trim() : string.Empty;
             string displayName = !string.IsNullOrWhiteSpace(user.DisplayName) && !user.DisplayName.Contains('%') && !user.DisplayName.Contains('@')
                 ? user.DisplayName.Trim()
-                : (!string.IsNullOrWhiteSpace(cleanEmail) ? BrowserProfileDetector.FormatCleanDisplayName(null, cleanEmail) : "Candidate");
+                : (!string.IsNullOrWhiteSpace(cleanEmail) ? GoogleIdentityValidator.FormatCleanDisplayName(null, cleanEmail) : "Candidate");
 
             PreflightCandidateName.Text = displayName;
             PreflightCandidateEmail.Text = cleanEmail;
             PreflightCandidateInitials.Text = user.GetInitials();
             PreflightCandidateInitials.Visibility = Visibility.Visible;
             PreflightCandidatePhotoBorder.Visibility = Visibility.Collapsed;
+            PreflightCandidatePhotoBrush.ImageSource = null;
 
-            if (!string.IsNullOrWhiteSpace(user.PhotoUrl) && Uri.TryCreate(user.PhotoUrl, UriKind.Absolute, out var photoUri))
-            {
-                try
-                {
-                    PreflightCandidatePhotoBrush.ImageSource = new BitmapImage(photoUri);
-                }
-                catch
-                {
-                    PreflightCandidatePhotoBrush.ImageSource = null;
-                }
-            }
-            else
-            {
-                PreflightCandidatePhotoBrush.ImageSource = null;
-            }
+            int seq = Interlocked.Increment(ref _preflightAvatarSeq);
+            _ = LoadPreflightCandidateAvatarAsync(user.PhotoUrl, seq);
 
             PreflightCandidatePill.Visibility = Visibility.Visible;
+            _ = RefreshWebSessionStatusForScreen5Async(cleanEmail);
             PageLog($"PreflightCandidatePill updated: {displayName} ({cleanEmail}) [{user.GetInitials()}]");
         }
         else
         {
             PreflightCandidatePill.Visibility = Visibility.Collapsed;
+            PreflightWebSessionBar.Visibility = Visibility.Collapsed;
             PageLog("PreflightCandidatePill collapsed (no user).");
         }
     }
 
-    private void PreflightCandidatePhoto_ImageOpened(object sender, RoutedEventArgs e)
+    private async Task LoadPreflightCandidateAvatarAsync(string? photoUrl, int seq)
     {
-        PreflightCandidatePhotoBorder.Visibility = Visibility.Visible;
-        PreflightCandidateInitials.Visibility = Visibility.Collapsed;
+        try
+        {
+            var bitmap = await ProfileAvatarLoader.LoadBitmapAsync(photoUrl, 104);
+            if (seq != _preflightAvatarSeq) return;
+
+            if (bitmap != null)
+            {
+                PreflightCandidatePhotoBrush.ImageSource = bitmap;
+                PreflightCandidatePhotoBorder.Visibility = Visibility.Visible;
+                PreflightCandidateInitials.Visibility = Visibility.Collapsed;
+                PageLog("Screen 5 preflight profile photo decoded and displayed cleanly.");
+            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"LoadPreflightCandidateAvatarAsync error: {ex.Message}");
+        }
     }
 
-    private void PreflightCandidatePhoto_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    private async Task RefreshWebSessionStatusForScreen5Async(string email)
     {
-        PageLog($"PreflightCandidatePhoto failed to load: {e.ErrorMessage}");
-        PreflightCandidatePhotoBorder.Visibility = Visibility.Collapsed;
-        PreflightCandidateInitials.Visibility = Visibility.Visible;
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            PreflightWebSessionBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        bool synced = await CheckSharedWebSessionSyncedAsync(email);
+        _isWebSessionSynced = synced;
+        ApplyScreen5WebSessionUi(synced);
+    }
+
+    private void ApplyScreen5WebSessionUi(bool isSynced)
+    {
+        PreflightWebSessionBar.Visibility = Visibility.Visible;
+        if (isSynced)
+        {
+            PreflightWebSessionDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            PreflightWebSessionText.Text = "Web SSO ready for CodeChef & Google Forms";
+            PreflightSyncWebSessionButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PreflightWebSessionDot.Fill = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+            PreflightWebSessionText.Text = "Web session not synced for CodeChef & Forms";
+            PreflightSyncWebSessionButton.Visibility = Visibility.Visible;
+        }
     }
 
     private async void PreflightSwitchAccount_Click(object sender, RoutedEventArgs e)
     {
         PageLog("Preflight switch account clicked. Transitioning to Screen 3 (Account Setup)...");
         _isAccountSwitching = true;
+        _switchedFromPreflight = true;
         _previousUser = _currentUser;
         _isAuthCompleted = false;
-        _lastObservedEmailInWebView = null;
-        _lastObservedNameInWebView = null;
-
-        try
-        {
-            if (GoogleAuthWebView.CoreWebView2 != null)
-            {
-                var cookieManager = GoogleAuthWebView.CoreWebView2.CookieManager;
-                var cookies = await cookieManager.GetCookiesAsync("https://accounts.google.com");
-                foreach (var cookie in cookies)
-                {
-                    cookieManager.DeleteCookie(cookie);
-                }
-            }
-        }
-        catch { }
 
         try
         {
@@ -2997,145 +2931,13 @@ public sealed partial class LaunchPage : Page
     {
         PageLog("Use a different account clicked on Screen 4. Transitioning back to Screen 3 (Account Setup)...");
         _isAccountSwitching = true;
+        _switchedFromPreflight = false;
         _previousUser = _currentUser;
         _isAuthCompleted = false;
-        _lastObservedEmailInWebView = null;
-        _lastObservedNameInWebView = null;
-
-        try
-        {
-            if (GoogleAuthWebView.CoreWebView2 != null)
-            {
-                var cookieManager = GoogleAuthWebView.CoreWebView2.CookieManager;
-                var cookies = await cookieManager.GetCookiesAsync("https://accounts.google.com");
-                foreach (var cookie in cookies)
-                {
-                    cookieManager.DeleteCookie(cookie);
-                }
-            }
-        }
-        catch { }
 
         // Transition back to Screen 3 (Account Setup)
         SetGoogleSignInButtonVisualState("default");
         await AnimateStateTransitionAsync(AccountConnectedStateGrid, AccountSetupStateGrid);
-    }
-
-    private void ConnectedUserPhoto_ImageOpened(object sender, RoutedEventArgs e)
-    {
-        ConnectedUserPhotoBorder.Visibility = Visibility.Visible;
-        ConnectedUserInitials.Visibility = Visibility.Collapsed;
-    }
-
-    private void ConnectedUserPhoto_ImageFailed(object sender, ExceptionRoutedEventArgs e)
-    {
-        PageLog($"ConnectedUserPhoto failed to load: {e.ErrorMessage}");
-        ConnectedUserPhotoBorder.Visibility = Visibility.Collapsed;
-        ConnectedUserInitials.Visibility = Visibility.Visible;
-    }
-
-    private async void SystemBrowserSignIn_Click(object sender, RoutedEventArgs e)
-    {
-        PageLog("System browser sign-in initiated.");
-        GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
-        GoogleAuthOverlay.Visibility = Visibility.Collapsed;
-
-        // Reset waiting card UI
-        BrowserAuthSpinner.IsActive = true;
-        BrowserAuthHeaderTitle.Text = "Waiting for Browser Sign-in...";
-        BrowserAuthStatusPillText.Text = "Listening for callback & window return...";
-        BrowserAuthDescText.Text = "Sign in in your browser. Klyro will automatically detect your login as soon as you switch back.";
-        BrowserAuthVerifyBtn.IsEnabled = true;
-        BrowserAuthWaitingCard.Visibility = Visibility.Visible;
-
-        _isBrowserAuthInProgress = true;
-        SystemBrowserSignInButton.IsEnabled = false;
-
-        try
-        {
-            var config = GoogleOAuthConfiguration.LoadFromEnvironmentOrConfig();
-            PageLog($"Launching system browser for Google OAuth PKCE flow (Client: {(!string.IsNullOrEmpty(config.ClientId) ? config.ClientId : "Default Public")})");
-            await _browserAuthService.StartGoogleOAuthAsync(config, TimeSpan.FromMinutes(5));
-        }
-        catch (Exception ex)
-        {
-            PageLog($"SystemBrowserSignIn_Click error: {ex}");
-        }
-        finally
-        {
-            SystemBrowserSignInButton.IsEnabled = true;
-        }
-    }
-
-    private void BrowserAuthService_AuthCompleted(object? sender, AuthenticatedUser user)
-    {
-        DispatcherQueue.TryEnqueue(async () =>
-        {
-            await CompleteGoogleAuthenticationAsync(user, "Default Browser (Callback)");
-        });
-    }
-
-    private async void VerifyBrowserAuth_Click(object sender, RoutedEventArgs e)
-    {
-        PageLog("User manually clicked Verify on browser auth waiting card.");
-
-        // 1. First, check if an active authenticated Google account is detectable across local browser profiles
-        var detected = BrowserProfileDetector.DetectLatestGoogleAccount();
-        if (detected != null && BrowserProfileDetector.IsValidGoogleEmail(detected.Email))
-        {
-            PageLog($"VerifyBrowserAuth: Discovered active browser account {detected.Email} ({detected.DisplayName}). Completing sign-in...");
-            await CompleteGoogleAuthenticationAsync(detected, "System Browser (Profile Discovery)");
-            return;
-        }
-
-        // 2. Otherwise launch or re-focus the interactive bridge in the browser
-        if (_browserAuthService.IsListening && !string.IsNullOrWhiteSpace(_browserAuthService.CurrentRedirectUri))
-        {
-            var bridgeUri = _browserAuthService.CurrentRedirectUri.Replace("/auth-callback/", "/auth-bridge/");
-            try
-            {
-                Process.Start(new ProcessStartInfo { FileName = bridgeUri, UseShellExecute = true });
-            }
-            catch { }
-        }
-    }
-
-    private void CancelBrowserAuth_Click(object sender, RoutedEventArgs e)
-    {
-        PageLog("User cancelled browser sign-in waiting.");
-        _isBrowserAuthInProgress = false;
-        _browserAuthService.Cancel();
-        BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
-        SystemBrowserSignInButton.IsEnabled = true;
-    }
-
-    private void CloseGoogleAuth_Click(object sender, RoutedEventArgs e)
-    {
-        CloseGoogleAuth();
-    }
-
-    private void CloseGoogleAuth()
-    {
-        _isBrowserAuthInProgress = false;
-        GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
-        GoogleAuthOverlay.Visibility = Visibility.Collapsed;
-        BrowserAuthWaitingCard.Visibility = Visibility.Collapsed;
-
-        if (_isAccountSwitching && _previousUser != null)
-        {
-            _isAccountSwitching = false;
-            _isAuthCompleted = true;
-            _currentUser = _previousUser;
-            SetConnectedUser(_previousUser);
-            AccountConnectedStateGrid.Visibility = Visibility.Visible;
-            AccountConnectedStateGrid.Opacity = 1.0;
-            AccountSetupStateGrid.Visibility = Visibility.Collapsed;
-            PageLog($"Cancelled account switching. Restored previous user: {_previousUser.Email}");
-            return;
-        }
-
-        SystemBrowserSignInButton.IsEnabled = true;
-        SetGoogleSignInButtonVisualState("default");
     }
 
     private void RetryGoogleAuth_Click(object sender, RoutedEventArgs e)

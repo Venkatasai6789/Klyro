@@ -102,4 +102,56 @@ public class InstallerTests
             }
         }
     }
+
+    [Fact]
+    public void TryAcquireSingleInstance_PreventsSecondInstanceWhileHeld()
+    {
+        string testMutex = @"Local\Klyro_Test_SingleInstance_" + Guid.NewGuid().ToString("N");
+        System.Threading.Mutex? first = null;
+        System.Threading.Mutex? second = null;
+        System.Threading.Mutex? third = null;
+
+        try
+        {
+            Assert.True(InstallerEngine.TryAcquireSingleInstance(out first, 0, testMutex));
+            Assert.NotNull(first);
+
+            // Second attempt on another thread (Mutex in .NET is re-entrant on the same thread!) must fail
+            bool secondAcquired = true;
+            var thread = new System.Threading.Thread(() =>
+            {
+                secondAcquired = InstallerEngine.TryAcquireSingleInstance(out second, 0, testMutex);
+            });
+            thread.Start();
+            thread.Join();
+
+            Assert.False(secondAcquired);
+            Assert.Null(second);
+
+            first!.ReleaseMutex();
+            first.Dispose();
+            first = null;
+
+            Assert.True(InstallerEngine.TryAcquireSingleInstance(out third, 0, testMutex));
+            Assert.NotNull(third);
+        }
+        finally
+        {
+            try { first?.ReleaseMutex(); } catch { }
+            first?.Dispose();
+            try { second?.ReleaseMutex(); } catch { }
+            second?.Dispose();
+            try { third?.ReleaseMutex(); } catch { }
+            third?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void CheckSystemCompatibility_AndVersionMetadata_ReturnValidResults()
+    {
+        var (supported, _) = InstallerEngine.CheckSystemCompatibility();
+        Assert.True(supported);
+        Assert.False(string.IsNullOrWhiteSpace(InstallOptions.GetAppVersionString()));
+        Assert.False(string.IsNullOrWhiteSpace(InstallOptions.GetArchitectureLabel()));
+    }
 }

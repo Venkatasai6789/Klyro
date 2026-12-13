@@ -7,6 +7,11 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Klyro.Installer</RootNamespace>
     <AssemblyName>Klyro.Installer</AssemblyName>
+    <Version>1.2.0</Version>
+    <Company>Klyro Project</Company>
+    <Product>Klyro Secure Assessment Browser</Product>
+    <Description>Klyro Secure Assessment Browser Setup</Description>
+    <Copyright>Copyright (c) 2026 P. Venkata Sai / Klyro Project Contributors</Copyright>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

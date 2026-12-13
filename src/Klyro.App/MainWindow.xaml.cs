@@ -35,8 +35,29 @@ public sealed partial class MainWindow : Window
     private readonly OnboardingStateStore _onboardingStore = new();
     private readonly KeyboardHookManager _keyboardHook = new();
     private readonly TouchpadGestureGuard _touchpadGestureGuard = new();
+    private int _locksReleased;
     private bool _isFirstRun;
     private bool _isFullScreenConfigured;
+
+    public KeyboardHookManager KeyboardHook => _keyboardHook;
+
+    /// <summary>
+    /// Temporarily permits window deactivation while LaunchPage is awaiting an external-browser
+    /// Google OAuth 2.0 callback. Ignored whenever MainPage (exam mode) is active.
+    /// </summary>
+    public bool AllowExternalAuthDeactivation { get; set; }
+
+    public void ReleaseSecurityLocksForExit()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _locksReleased, 1) == 1)
+        {
+            return;
+        }
+
+        try { _touchpadGestureGuard.Disable(restoreRegistryAndShell: false); } catch { }
+        try { _keyboardHook.UninstallHook(restoreSystemSettings: false, refreshShell: false); } catch { }
+        try { WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true); } catch { }
+    }
 
     public MainWindow()
     {
@@ -58,8 +79,7 @@ public sealed partial class MainWindow : Window
                 }
                 else
                 {
-                    _touchpadGestureGuard.Dispose();
-                    _keyboardHook.UninstallHook();
+                    ReleaseSecurityLocksForExit();
                     App.ExitCompletely();
                 }
             });
@@ -69,8 +89,7 @@ public sealed partial class MainWindow : Window
         {
             string bootLog = Path.Combine(AppContext.BaseDirectory, "boot.log");
             try { File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [MainWindow] Low-level emergency override shortcut triggered (Ctrl+Alt+Shift+F12/Q). Terminating immediately...\n"); } catch { }
-            try { _touchpadGestureGuard.Dispose(); } catch { }
-            try { _keyboardHook.UninstallHook(); } catch { }
+            ReleaseSecurityLocksForExit();
             App.ExitCompletely();
         };
 
@@ -121,8 +140,8 @@ public sealed partial class MainWindow : Window
 
         // Intercept closing attempts to require Invigilator PIN authorization during active exams
         AppWindow.Closing += AppWindow_Closing;
-        AppWindow.Destroying += (s, e) => { _touchpadGestureGuard.Dispose(); _keyboardHook.UninstallHook(); App.ExitCompletely(); };
-        Closed += (s, e) => { _touchpadGestureGuard.Dispose(); _keyboardHook.UninstallHook(); App.ExitCompletely(); };
+        AppWindow.Destroying += (s, e) => { ReleaseSecurityLocksForExit(); App.ExitCompletely(); };
+        Closed += (s, e) => { ReleaseSecurityLocksForExit(); App.ExitCompletely(); };
 
         // Always boot through LaunchPage (Screen 1 Startup & Diagnostic Pipeline) for both new and existing users.
         // Returning candidates execute preflight verification before entering the exam view.
@@ -232,15 +251,30 @@ public sealed partial class MainWindow : Window
         return false;
     }
 
+    public void ReassertBrowserInputLockdown()
+    {
+        try
+        {
+            _keyboardHook.EnsureHookInstalled();
+            _keyboardHook.ResetModifierTracking();
+
+            var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            _touchpadGestureGuard.EnsureEnforced(hWnd);
+        }
+        catch { }
+    }
+
     public void NavigateToAssessmentView()
     {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
         {
             try
             {
+                AllowExternalAuthDeactivation = false;
                 RootFrame.Navigate(typeof(MainPage));
                 _isFullScreenConfigured = false;
                 ConfigureFullScreenExamMode();
+                ReassertBrowserInputLockdown();
             }
             catch (Exception ex)
             {
@@ -256,6 +290,18 @@ public sealed partial class MainWindow : Window
         {
             try
             {
+                AllowExternalAuthDeactivation = false;
+                _isFullScreenConfigured = false;
+                try
+                {
+                    if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
+                    {
+                        AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+                    }
+                }
+                catch { }
+
+                ConfigureStartupWindowLayout();
                 RootFrame.Navigate(typeof(LaunchPage));
             }
             catch (Exception ex)
@@ -294,6 +340,12 @@ public sealed partial class MainWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
+            // Permit external browser focus exclusively during LaunchPage OAuth sign-in
+            if (AllowExternalAuthDeactivation && RootFrame.Content is LaunchPage)
+            {
+                return;
+            }
+
             // Security lockdown: prevent backgrounding or minimizing caused by gestures or external prompts
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
             {
@@ -314,14 +366,18 @@ public sealed partial class MainWindow : Window
                 catch { }
             });
         }
-        else if (RootFrame.Content is MainPage && !_isFullScreenConfigured)
+        else
         {
-            _isFullScreenConfigured = true;
-
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            _keyboardHook.ResetModifierTracking();
+            if (RootFrame.Content is MainPage && !_isFullScreenConfigured)
             {
-                ConfigureFullScreenExamMode();
-            });
+                _isFullScreenConfigured = true;
+
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    ConfigureFullScreenExamMode();
+                });
+            }
         }
     }
 
@@ -342,11 +398,13 @@ public sealed partial class MainWindow : Window
         else
         {
             // On startup/onboarding screens, clean exit is permitted without PIN lock
+            ReleaseSecurityLocksForExit();
             App.ExitCompletely();
             return;
         }
 
-        // When authorized to exit, ensure entire process terminates cleanly
+        // When authorized to exit, ensure settings are restored and entire process terminates cleanly
+        ReleaseSecurityLocksForExit();
         App.ExitCompletely();
     }
 }

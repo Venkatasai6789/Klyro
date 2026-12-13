@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace Klyro.Installer.Models;
 
@@ -39,6 +41,40 @@ public class InstallOptions
                 "Programs",
                 "Klyro"),
             _ => @"C:\Klyro"
+        };
+    }
+
+    public static string GetAppVersionString()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var infoAttr = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(infoAttr))
+            {
+                int plusIdx = infoAttr.IndexOf('+');
+                return plusIdx > 0 ? infoAttr[..plusIdx] : infoAttr;
+            }
+
+            var v = asm.GetName().Version;
+            if (v != null)
+            {
+                return $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+            }
+        }
+        catch { }
+
+        return "1.2.0";
+    }
+
+    public static string GetArchitectureLabel()
+    {
+        return RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => "ARM64",
+            Architecture.X64 => "x64",
+            Architecture.X86 => "x86",
+            _ => "x64"
         };
     }
 }

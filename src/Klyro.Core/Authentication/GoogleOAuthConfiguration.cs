@@ -1,98 +1,203 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Klyro.Core.Authentication;
 
 /// <summary>
-/// Configuration and URL builder for Google OAuth 2.0 PKCE authentication.
-/// Modeled after Mozilla Thunderbird's OAuth2Providers.sys.mjs.
+/// Configuration and strict RFC 8252 + RFC 7636 URL builder for external-browser Google OAuth 2.0 PKCE authentication.
+/// Modeled after Antigravity IDE's loopback OAuth URL validation and parameter discipline.
 /// </summary>
-public sealed class GoogleOAuthConfiguration
+public sealed partial class GoogleOAuthConfiguration
 {
     public const string DefaultAuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
     public const string DefaultTokenEndpoint = "https://oauth2.googleapis.com/token";
     public const string DefaultUserInfoEndpoint = "https://openidconnect.googleapis.com/v1/userinfo";
+    public const string DefaultRevocationEndpoint = "https://oauth2.googleapis.com/revoke";
     public const string DefaultScopes = "openid email profile";
+    public const string DefaultCallbackPath = "/auth/callback";
+    public const string DefaultPrompt = "select_account consent";
 
-    // Standard public client ID for desktop application authentication with loopback redirection (RFC 8252)
-    // Institutional administrators can override this in config/default.json under authentication.googleClientId
+    [GeneratedRegex(@"^http://(?:127\.0\.0\.1|localhost):([1-9]\d{3,4})/auth/callback$", RegexOptions.Compiled)]
+    private static partial Regex LoopbackRedirectRegex();
+
     public string ClientId { get; set; } = string.Empty;
     public string? ClientSecret { get; set; }
     public string AuthorizationEndpoint { get; set; } = DefaultAuthorizationEndpoint;
     public string TokenEndpoint { get; set; } = DefaultTokenEndpoint;
+    public string RevocationEndpoint { get; set; } = DefaultRevocationEndpoint;
     public string Scopes { get; set; } = DefaultScopes;
+    public string Prompt { get; set; } = DefaultPrompt;
 
     /// <summary>
-    /// Checks whether a valid, non-placeholder Google Cloud OAuth Client ID is configured.
-    /// Returns false if ClientId is missing, empty, or set to placeholder/revoked IDs (such as 406964657835...).
+    /// Checks whether a valid, non-placeholder Google Cloud OAuth Desktop Client ID is configured.
     /// </summary>
     public bool HasValidClientId =>
         !string.IsNullOrWhiteSpace(ClientId) &&
+        ClientId.EndsWith(".apps.googleusercontent.com", StringComparison.OrdinalIgnoreCase) &&
         !ClientId.Contains("406964657835", StringComparison.OrdinalIgnoreCase) &&
         !ClientId.StartsWith("dummy", StringComparison.OrdinalIgnoreCase) &&
-        !ClientId.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase);
+        !ClientId.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase) &&
+        !ClientId.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Loads OAuth configuration from config/default.json or environment variables.
+    /// Validates that a redirect URI is a strict RFC 8252 non-privileged loopback callback URL
+    /// (`http://127.0.0.1:<1024..65535>/auth/callback` or `http://localhost:<1024..65535>/auth/callback`).
+    /// </summary>
+    public static bool IsValidLoopbackRedirectUri(string? redirectUri)
+    {
+        if (string.IsNullOrWhiteSpace(redirectUri))
+        {
+            return false;
+        }
+
+        var match = LoopbackRedirectRegex().Match(redirectUri);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        return int.TryParse(match.Groups[1].Value, out int port) && port >= 1024 && port <= 65535;
+    }
+
+    /// <summary>
+    /// Loads Google OAuth Desktop credentials with strict precedence:
+    /// 1. Environment variables (`KLYRO_GOOGLE_CLIENT_ID`, `KLYRO_GOOGLE_CLIENT_SECRET`, `KLYRO_GOOGLE_SCOPES`)
+    /// 2. Explicit configFilePath (when passed)
+    /// 3. Gitignored local config (`config/oauth.local.json`)
+    /// 4. Standard config files (`config/exam.json`, `config/default.json`, `config/development.json`)
     /// </summary>
     public static GoogleOAuthConfiguration LoadFromEnvironmentOrConfig(string? configFilePath = null)
     {
         var config = new GoogleOAuthConfiguration();
 
-        // 1. Check environment variables
-        string? envClientId = Environment.GetEnvironmentVariable("KLYRO_GOOGLE_CLIENT_ID");
-        string? envClientSecret = Environment.GetEnvironmentVariable("KLYRO_GOOGLE_CLIENT_SECRET");
+        // 1. Environment variables take highest priority
+        string? envClientId = Environment.GetEnvironmentVariable("KLYRO_GOOGLE_CLIENT_ID")?.Trim();
+        string? envClientSecret = Environment.GetEnvironmentVariable("KLYRO_GOOGLE_CLIENT_SECRET")?.Trim();
+        string? envScopes = Environment.GetEnvironmentVariable("KLYRO_GOOGLE_SCOPES")?.Trim();
 
         if (!string.IsNullOrWhiteSpace(envClientId))
         {
-            config.ClientId = envClientId.Trim();
-            config.ClientSecret = envClientSecret?.Trim();
+            config.ClientId = envClientId;
+            if (!string.IsNullOrWhiteSpace(envClientSecret))
+            {
+                config.ClientSecret = envClientSecret;
+            }
+            if (!string.IsNullOrWhiteSpace(envScopes))
+            {
+                config.Scopes = envScopes;
+            }
             return config;
         }
 
-        // 2. Check config file
-        try
+        // 2. Build ordered candidate file list
+        var candidatePaths = new List<string>();
+        if (!string.IsNullOrWhiteSpace(configFilePath))
         {
-            string path = configFilePath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "default.json");
-            if (!File.Exists(path))
+            candidatePaths.Add(configFilePath);
+        }
+        else
+        {
+            string[] relativeFiles =
             {
-                // Try relative to workspace
-                path = Path.Combine(Directory.GetCurrentDirectory(), "config", "default.json");
-            }
+                Path.Combine("config", "oauth.local.json"),
+                Path.Combine("config", "exam.json"),
+                Path.Combine("config", "default.json"),
+                Path.Combine("config", "development.json")
+            };
 
-            if (File.Exists(path))
+            string[] baseDirs =
             {
-                string json = File.ReadAllText(path);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("authentication", out var authSection))
+                AppContext.BaseDirectory,
+                AppDomain.CurrentDomain.BaseDirectory,
+                Directory.GetCurrentDirectory()
+            };
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rel in relativeFiles)
+            {
+                foreach (var baseDir in baseDirs)
                 {
-                    if (authSection.TryGetProperty("googleClientId", out var cid))
+                    if (string.IsNullOrWhiteSpace(baseDir)) continue;
+                    string full = Path.GetFullPath(Path.Combine(baseDir, rel));
+                    if (seen.Add(full))
                     {
-                        config.ClientId = cid.GetString()?.Trim() ?? string.Empty;
-                    }
-                    if (authSection.TryGetProperty("googleClientSecret", out var cs))
-                    {
-                        config.ClientSecret = cs.GetString()?.Trim();
-                    }
-                    if (authSection.TryGetProperty("scopes", out var sc))
-                    {
-                        config.Scopes = sc.GetString()?.Trim() ?? DefaultScopes;
+                        candidatePaths.Add(full);
                     }
                 }
             }
         }
-        catch
+
+        // 3. Read first candidate file with a valid authentication.googleClientId
+        foreach (var path in candidatePaths)
         {
-            // Non-fatal if config file cannot be parsed
+            if (TryLoadFromJsonFile(path, config) && config.HasValidClientId)
+            {
+                return config;
+            }
         }
 
         return config;
     }
 
+    private static bool TryLoadFromJsonFile(string path, GoogleOAuthConfiguration target)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("authentication", out var authSection) ||
+                authSection.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (authSection.TryGetProperty("googleClientId", out var cid) && cid.ValueKind == JsonValueKind.String)
+            {
+                string val = cid.GetString()?.Trim() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    target.ClientId = val;
+                }
+            }
+
+            if (authSection.TryGetProperty("googleClientSecret", out var cs) && cs.ValueKind == JsonValueKind.String)
+            {
+                string? val = cs.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    target.ClientSecret = val;
+                }
+            }
+
+            if (authSection.TryGetProperty("scopes", out var sc) && sc.ValueKind == JsonValueKind.String)
+            {
+                string? val = sc.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    target.Scopes = val;
+                }
+            }
+
+            return !string.IsNullOrWhiteSpace(target.ClientId);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
-    /// Builds the authorization URL following RFC 8252 and RFC 7636 (PKCE S256).
-    /// If no valid institutional Client ID is configured, routes cleanly to the local interactive loopback bridge (/auth-bridge/).
+    /// Builds the official Google OAuth 2.0 PKCE authorization URL (RFC 8252 / RFC 7636).
+    /// Throws <see cref="InvalidOperationException"/> if no valid Google Cloud Desktop Client ID is configured.
     /// </summary>
     public string BuildAuthorizationUrl(string redirectUri, string codeChallenge, string state)
     {
@@ -100,14 +205,20 @@ public sealed class GoogleOAuthConfiguration
         ArgumentException.ThrowIfNullOrWhiteSpace(codeChallenge);
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
 
-        // If no institutional Google Cloud OAuth Client ID is registered, route directly to the local
-        // interactive bridge on loopback port so the candidate never encounters Google's Error 401 invalid_client.
         if (!HasValidClientId)
         {
-            return redirectUri.Replace("/auth-callback/", "/auth-bridge/");
+            throw new InvalidOperationException(
+                "Google OAuth Desktop Client ID is not configured. Add your credentials to config/oauth.local.json or set KLYRO_GOOGLE_CLIENT_ID and KLYRO_GOOGLE_CLIENT_SECRET.");
         }
 
-        var sb = new System.Text.StringBuilder();
+        if (!IsValidLoopbackRedirectUri(redirectUri))
+        {
+            throw new ArgumentException(
+                $"Redirect URI '{redirectUri}' must be a valid non-privileged loopback callback (http://127.0.0.1:<1024-65535>/auth/callback).",
+                nameof(redirectUri));
+        }
+
+        var sb = new StringBuilder();
         sb.Append(AuthorizationEndpoint);
         sb.Append("?client_id=").Append(Uri.EscapeDataString(ClientId));
         sb.Append("&redirect_uri=").Append(Uri.EscapeDataString(redirectUri));
@@ -117,7 +228,7 @@ public sealed class GoogleOAuthConfiguration
         sb.Append("&code_challenge_method=S256");
         sb.Append("&state=").Append(Uri.EscapeDataString(state));
         sb.Append("&access_type=offline");
-        sb.Append("&prompt=select_account"); // Forces Google account chooser so the candidate can select their exact account
+        sb.Append("&prompt=").Append(Uri.EscapeDataString(string.IsNullOrWhiteSpace(Prompt) ? DefaultPrompt : Prompt));
 
         return sb.ToString();
     }

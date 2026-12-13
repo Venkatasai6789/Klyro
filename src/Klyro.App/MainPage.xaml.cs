@@ -29,6 +29,7 @@ public sealed partial class MainPage : Page
 {
     private KlyroConfiguration _config = new();
     private readonly OnboardingStateStore _onboardingStore = new();
+    private readonly OAuthSessionStore _oauthSessionStore = new();
     private AuthenticatedUser? _authenticatedCandidate;
     private AuditLogger? _auditLogger;
     private AllowlistManager? _allowlistManager;
@@ -46,6 +47,17 @@ public sealed partial class MainPage : Page
     private TabWorkerManager? _tabWorkerManager;
     private SecurityWatchdog? _securityWatchdog;
 
+    private const string WebContentSecurityScript =
+        "document.addEventListener('contextmenu', e => e.preventDefault(), true);" +
+        "document.addEventListener('copy', e => e.preventDefault(), true);" +
+        "document.addEventListener('cut', e => e.preventDefault(), true);" +
+        "document.addEventListener('paste', e => e.preventDefault(), true);" +
+        "document.addEventListener('keydown', e => {" +
+        "  if (e.ctrlKey || e.altKey || e.metaKey || e.key === 'Escape' || e.key === 'PrintScreen' || e.key === 'ContextMenu' || /^F([1-9]|1[0-9]|2[0-4])$/.test(e.key)) {" +
+        "    e.preventDefault(); e.stopImmediatePropagation();" +
+        "  }" +
+        "}, true);";
+
     private bool _isExamWebViewInitialized;
     private bool _isRecoveryWebViewInitialized;
     private bool _homeScreenshotCaptured;
@@ -57,6 +69,8 @@ public sealed partial class MainPage : Page
     private Color _wifiTabIconColor = Color.FromArgb(255, 16, 185, 129);   // #10B981
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _wifiSweepStoryboard;
     private CancellationTokenSource? _modalRecoveryPollCts;
+    private WebView2? _activeOAuthPopupWebView;
+    private int _profileAvatarSeq;
 
     public bool IsAuthorizedToExit { get; set; }
 
@@ -64,44 +78,64 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         KeyDown += MainPage_KeyDown;
+        Unloaded += (s, e) => CloseActiveOAuthPopup();
+    }
+
+    private static bool IsBlockedAppShortcut(Windows.System.VirtualKey key)
+    {
+        bool isWin = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
+            || (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        bool isCtrl = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        bool isAlt = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        bool isShift = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+
+        if (isWin || isCtrl || isAlt)
+        {
+            return true;
+        }
+
+        if (key is Windows.System.VirtualKey.Escape
+            or Windows.System.VirtualKey.LeftWindows
+            or Windows.System.VirtualKey.RightWindows
+            or Windows.System.VirtualKey.Control
+            or Windows.System.VirtualKey.LeftControl
+            or Windows.System.VirtualKey.RightControl
+            or Windows.System.VirtualKey.Menu
+            or Windows.System.VirtualKey.LeftMenu
+            or Windows.System.VirtualKey.RightMenu
+            or Windows.System.VirtualKey.Application
+            or Windows.System.VirtualKey.Snapshot
+            or Windows.System.VirtualKey.Pause
+            or Windows.System.VirtualKey.Sleep
+            or Windows.System.VirtualKey.Help)
+        {
+            return true;
+        }
+
+        if (key >= Windows.System.VirtualKey.F1 && key <= Windows.System.VirtualKey.F24)
+        {
+            return true;
+        }
+
+        if (isShift && key is Windows.System.VirtualKey.Insert or Windows.System.VirtualKey.Delete)
+        {
+            return true;
+        }
+
+        int vk = (int)key;
+        if (vk >= 0xA6 && vk <= 0xB7) // Browser / Volume / Media / Launch keys
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private void MainPage_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        bool isWin = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
-            || (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-
-        if (isWin || e.Key is Windows.System.VirtualKey.LeftWindows or Windows.System.VirtualKey.RightWindows)
+        if (IsBlockedAppShortcut(e.Key))
         {
             e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Windows.System.VirtualKey.Escape)
-        {
-            if (PinModalOverlay.Visibility == Visibility.Visible)
-            {
-                CancelPin();
-                e.Handled = true;
-            }
-            else if (BlockedUrlOverlay.Visibility == Visibility.Visible)
-            {
-                DismissBlockedUrlOverlay();
-                e.Handled = true;
-            }
-            else if (ProfileDropdownOverlay.Visibility == Visibility.Visible)
-            {
-                ProfileDropdownOverlay.Visibility = Visibility.Collapsed;
-                ProfileButton.Focus(FocusState.Programmatic);
-                e.Handled = true;
-            }
-            else if (WifiDropdownOverlay.Visibility == Visibility.Visible)
-            {
-                WifiDropdownOverlay.Visibility = Visibility.Collapsed;
-                WifiPasswordCard.Visibility = Visibility.Collapsed;
-                NetworkQualityButton.Focus(FocusState.Programmatic);
-                e.Handled = true;
-            }
         }
     }
 
@@ -110,6 +144,8 @@ public sealed partial class MainPage : Page
         try
         {
             InitializeHeaderVectorsAndTabs();
+            _authenticatedCandidate = _onboardingStore.GetAuthenticatedUser();
+            LoadProfileAvatar();
             await InitializeSystemAsync();
         }
         catch (Exception ex)
@@ -148,7 +184,7 @@ public sealed partial class MainPage : Page
             if (MainWindow.CurrentInstance != null)
             {
                 _keyboardHook = MainWindow.CurrentInstance.KeyboardHook;
-                _keyboardHook.InstallHook();
+                MainWindow.CurrentInstance.ReassertBrowserInputLockdown();
             }
             else
             {
@@ -368,43 +404,30 @@ public sealed partial class MainPage : Page
             settings.AreDefaultScriptDialogsEnabled = false;
         }
 
-        // Block shortcut keys: Win keys, Win+G, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+P, Ctrl+S, Ctrl+U, F12
+        // Re-apply gesture suppression to newly spawned WebView2 child HWNDs
+        MainWindow.CurrentInstance?.ReassertBrowserInputLockdown();
+
+        // Block all shortcut keys defensively on the WebView2 host control
         ExamWebView.PreviewKeyDown += (s, args) =>
         {
-            var key = args.Key;
-            bool isWin = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
-                || (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-
-            if (isWin || key is Windows.System.VirtualKey.LeftWindows or Windows.System.VirtualKey.RightWindows)
-            {
-                args.Handled = true;
-                return;
-            }
-
-            bool isCtrl = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-            if (isCtrl)
-            {
-                if (key is Windows.System.VirtualKey.C or Windows.System.VirtualKey.V or Windows.System.VirtualKey.X or Windows.System.VirtualKey.P or Windows.System.VirtualKey.S or Windows.System.VirtualKey.U)
-                {
-                    args.Handled = true;
-                }
-            }
-            if (key == Windows.System.VirtualKey.F12)
+            if (IsBlockedAppShortcut(args.Key))
             {
                 args.Handled = true;
             }
         };
 
-        // Suppress right-click context menu and clipboard events inside web content
-        await ExamWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-            "document.addEventListener('contextmenu', e => e.preventDefault(), true);" +
-            "document.addEventListener('copy', e => e.preventDefault(), true);" +
-            "document.addEventListener('cut', e => e.preventDefault(), true);" +
-            "document.addEventListener('paste', e => e.preventDefault(), true);");
+        // Suppress right-click context menu, clipboard events, and shortcut keys inside web content
+        await ExamWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebContentSecurityScript);
 
         // Automatically propagate authenticated Google user identity to Google Sign-in on assessment platform
-        _authenticatedCandidate = _onboardingStore.GetAuthenticatedUser();
-        LoadProfileAvatar();
+        var latestUser = _onboardingStore.GetAuthenticatedUser();
+        bool candidateChanged = !string.Equals(_authenticatedCandidate?.Email, latestUser?.Email, StringComparison.OrdinalIgnoreCase) ||
+                                !string.Equals(_authenticatedCandidate?.PhotoUrl, latestUser?.PhotoUrl, StringComparison.Ordinal);
+        _authenticatedCandidate = latestUser;
+        if (_profileAvatarSeq == 0 || candidateChanged)
+        {
+            LoadProfileAvatar();
+        }
         if (_authenticatedCandidate != null && !string.IsNullOrWhiteSpace(_authenticatedCandidate.Email))
         {
             var safeCandidateEmail = _authenticatedCandidate.Email.Replace("\"", "\\\"");
@@ -490,26 +513,38 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        // Propagate authenticated Google user identity to CodeChef's OAuth sign-in flow
-        if (IsGoogleAuthUri(e.Uri))
+        // Propagate authenticated Google user identity only on initial Google Sign-In entry URLs
+        // (never interrupt mid-flow /v3/signin/challenge, /CheckCookie, or POST OAuth callbacks)
+        if (TryRedirectWithLoginHint(ExamWebView.CoreWebView2, e, "Injecting authenticated Google login hint"))
         {
-            var authUser = _authenticatedCandidate ?? _onboardingStore.GetAuthenticatedUser();
-            if (authUser != null && !string.IsNullOrWhiteSpace(authUser.Email))
-            {
-                if (!e.Uri.Contains("login_hint=", StringComparison.OrdinalIgnoreCase))
-                {
-                    e.Cancel = true;
-                    string delimiter = e.Uri.Contains('?') ? "&" : "?";
-                    string augmentedUri = $"{e.Uri}{delimiter}login_hint={Uri.EscapeDataString(authUser.Email)}";
-                    _auditLogger?.Log(EventType.PORTAL_AUTH_STARTED, "ACTIVE", $"Injecting authenticated Google login hint for {authUser.Email}", augmentedUri);
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        ExamWebView.CoreWebView2?.Navigate(augmentedUri);
-                    });
-                    return;
-                }
-            }
+            return;
         }
+    }
+
+    private bool TryRedirectWithLoginHint(
+        Microsoft.Web.WebView2.Core.CoreWebView2? coreWebView2,
+        Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs args,
+        string auditActionLabel)
+    {
+        if (coreWebView2 == null ||
+            args.NavigationKind == Microsoft.Web.WebView2.Core.CoreWebView2NavigationKind.BackOrForward ||
+            !GoogleAuthHelpers.ShouldInjectLoginHint(args.Uri))
+        {
+            return false;
+        }
+
+        var authUser = _authenticatedCandidate ?? _onboardingStore.GetAuthenticatedUser();
+        if (authUser == null || string.IsNullOrWhiteSpace(authUser.Email))
+        {
+            return false;
+        }
+
+        args.Cancel = true;
+        string delimiter = args.Uri.Contains('?') ? "&" : "?";
+        string augmentedUri = $"{args.Uri}{delimiter}login_hint={Uri.EscapeDataString(authUser.Email)}";
+        _auditLogger?.Log(EventType.PORTAL_AUTH_STARTED, "ACTIVE", $"{auditActionLabel} for {authUser.Email}", augmentedUri);
+        DispatcherQueue.TryEnqueue(() => coreWebView2.Navigate(augmentedUri));
+        return true;
     }
 
     private void ExamWebView_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
@@ -583,29 +618,137 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private void ExamWebView_NewWindowRequested(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e)
+    private async void ExamWebView_NewWindowRequested(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e)
     {
-        e.Handled = true;
         var decision = _allowlistManager?.IsExamNavigationAllowed(e.Uri);
-        if (decision is { IsAllowed: true })
+        if (decision is not { IsAllowed: true })
         {
-            string targetUri = e.Uri;
-            if (IsGoogleAuthUri(targetUri))
+            e.Handled = true;
+            _auditLogger?.Log(EventType.POPUP_BLOCKED, "ACTIVE", $"Popup or new window request suppressed: {decision?.Reason ?? "Blocked"}", e.Uri);
+            return;
+        }
+
+        // Host allowlisted Google / CodeChef OAuth popups (including user-initiated about:blank popups
+        // created by OAuth JS SDKs) in an in-app modal WebView2 so Chromium preserves window.opener.postMessage()
+        bool isUserInitiatedBlankPopup = e.IsUserInitiated && string.Equals(e.Uri?.Trim(), "about:blank", StringComparison.OrdinalIgnoreCase);
+        if (GoogleAuthHelpers.IsGoogleOAuthPopupUri(e.Uri) || isUserInitiatedBlankPopup)
+        {
+            var deferral = e.GetDeferral();
+            try
             {
-                var authUser = _authenticatedCandidate ?? _onboardingStore.GetAuthenticatedUser();
-                if (authUser != null && !string.IsNullOrWhiteSpace(authUser.Email) && !targetUri.Contains("login_hint=", StringComparison.OrdinalIgnoreCase))
+                CloseActiveOAuthPopup();
+
+                var env = await WebViewEnvironmentHelper.GetOrCreateSharedEnvironmentAsync();
+                var popupWebView = new WebView2();
+                popupWebView.PreviewKeyDown += (ps, pArgs) =>
                 {
-                    string delimiter = targetUri.Contains('?') ? "&" : "?";
-                    targetUri = $"{targetUri}{delimiter}login_hint={Uri.EscapeDataString(authUser.Email)}";
-                    _auditLogger?.Log(EventType.PORTAL_AUTH_STARTED, "ACTIVE", $"Injecting authenticated Google login hint for popup: {authUser.Email}", targetUri);
+                    if (IsBlockedAppShortcut(pArgs.Key))
+                    {
+                        pArgs.Handled = true;
+                    }
+                };
+                _activeOAuthPopupWebView = popupWebView;
+                OAuthPopupHost.Children.Add(popupWebView);
+                OAuthPopupOverlay.Visibility = Visibility.Visible;
+
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var popupUri) && !string.IsNullOrWhiteSpace(popupUri.Host))
+                {
+                    OAuthPopupHostText.Text = popupUri.Host;
+                }
+                else
+                {
+                    OAuthPopupHostText.Text = "accounts.google.com";
+                }
+
+                await popupWebView.EnsureCoreWebView2Async(env);
+                if (popupWebView.CoreWebView2 != null)
+                {
+                    WebViewEnvironmentHelper.ConfigureStandardSettings(popupWebView.CoreWebView2.Settings, _config.Security.AllowDevTools);
+                    popupWebView.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
+
+                    await popupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebContentSecurityScript);
+
+                    popupWebView.CoreWebView2.NavigationStarting += (ps, pe) =>
+                    {
+                        var navDecision = _navigationGuard?.EvaluateExamNavigation(pe.Uri);
+                        if (navDecision is { IsAllowed: false })
+                        {
+                            pe.Cancel = true;
+                            _auditLogger?.Log(EventType.NAVIGATION_BLOCKED, "ACTIVE", $"Blocked OAuth popup navigation: {navDecision.Reason}", pe.Uri);
+                            return;
+                        }
+
+                        TryRedirectWithLoginHint(popupWebView.CoreWebView2, pe, "Injecting authenticated Google login hint in OAuth popup");
+                    };
+
+                    popupWebView.CoreWebView2.FrameNavigationStarting += ExamWebView_FrameNavigationStarting;
+                    popupWebView.CoreWebView2.DownloadStarting += ExamWebView_DownloadStarting;
+
+                    popupWebView.CoreWebView2.SourceChanged += (ps, pe) =>
+                    {
+                        if (Uri.TryCreate(popupWebView.Source?.ToString(), UriKind.Absolute, out var currentUri) &&
+                            !string.IsNullOrWhiteSpace(currentUri.Host))
+                        {
+                            OAuthPopupHostText.Text = currentUri.Host;
+                        }
+                    };
+
+                    popupWebView.CoreWebView2.WindowCloseRequested += (ps, pe) =>
+                    {
+                        DispatcherQueue.TryEnqueue(CloseActiveOAuthPopup);
+                    };
+
+                    e.NewWindow = popupWebView.CoreWebView2;
+                    e.Handled = true;
+                    _auditLogger?.Log(EventType.PORTAL_AUTH_STARTED, "ACTIVE", "Hosted allowlisted Google OAuth popup inside Klyro modal (preserving window.opener).", e.Uri);
+                }
+                else
+                {
+                    e.Handled = true;
+                    CloseActiveOAuthPopup();
                 }
             }
-            ExamWebView.CoreWebView2?.Navigate(targetUri);
+            catch (Exception ex)
+            {
+                e.Handled = true;
+                CloseActiveOAuthPopup();
+                _auditLogger?.Log(EventType.WEBVIEW_CRASH, "OAUTH_POPUP_ERROR", $"OAuth popup initialization failed: {ex.Message}", e.Uri);
+                if (!isUserInitiatedBlankPopup)
+                {
+                    ExamWebView.CoreWebView2?.Navigate(e.Uri);
+                }
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+            return;
         }
-        else
+
+        // Standard allowlisted target="_blank" link: navigate safely in-place
+        e.Handled = true;
+        ExamWebView.CoreWebView2?.Navigate(e.Uri);
+    }
+
+    private void CloseActiveOAuthPopup()
+    {
+        OAuthPopupOverlay.Visibility = Visibility.Collapsed;
+        OAuthPopupHost.Children.Clear();
+        if (_activeOAuthPopupWebView != null)
         {
-            _auditLogger?.Log(EventType.POPUP_BLOCKED, "ACTIVE", $"Popup or new window request suppressed: {decision?.Reason ?? "Blocked"}", e.Uri);
+            try { _activeOAuthPopupWebView.Close(); } catch { }
+            _activeOAuthPopupWebView = null;
         }
+    }
+
+    private void CloseOAuthPopup_Click(object sender, RoutedEventArgs e)
+    {
+        CloseActiveOAuthPopup();
+    }
+
+    private void OAuthPopupBackdrop_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        CloseActiveOAuthPopup();
     }
 
     private static bool IsGoogleAuthUri(string? uri)
@@ -1085,17 +1228,17 @@ public sealed partial class MainPage : Page
                 {
                     settings.AreDevToolsEnabled = false;
                     settings.AreDefaultContextMenusEnabled = false;
+                    settings.AreBrowserAcceleratorKeysEnabled = false;
+                    settings.IsStatusBarEnabled = false;
                     settings.IsSwipeNavigationEnabled = false;
                     settings.IsPinchZoomEnabled = false;
                 }
 
+                MainWindow.CurrentInstance?.ReassertBrowserInputLockdown();
+
                 RecoveryWebView.PreviewKeyDown += (s, args) =>
                 {
-                    var key = args.Key;
-                    bool isWin = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
-                        || (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-
-                    if (isWin || key is Windows.System.VirtualKey.LeftWindows or Windows.System.VirtualKey.RightWindows)
+                    if (IsBlockedAppShortcut(args.Key))
                     {
                         args.Handled = true;
                     }
@@ -2132,9 +2275,8 @@ public sealed partial class MainPage : Page
         {
             ValidateAndExit();
         }
-        else if (e.Key == Windows.System.VirtualKey.Escape)
+        else if (IsBlockedAppShortcut(e.Key))
         {
-            CancelPin();
             e.Handled = true;
         }
     }
@@ -2162,8 +2304,9 @@ public sealed partial class MainPage : Page
         {
             IsAuthorizedToExit = true;
 
-            // 1. Immediately dismiss overlay to unblock screen visually
+            // 1. Immediately dismiss overlays to unblock screen visually
             PinModalOverlay.Visibility = Visibility.Collapsed;
+            CloseActiveOAuthPopup();
 
             // 2. Log exit to boot log & audit logger
             try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "boot.log"), $"[{DateTime.UtcNow:O}] [MainPage] Invigilator PIN verified ({enteredPin}). Shell exiting...\n"); } catch { }
@@ -2213,9 +2356,8 @@ public sealed partial class MainPage : Page
 
     private void PinModalOverlay_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key == Windows.System.VirtualKey.Escape)
+        if (IsBlockedAppShortcut(e.Key))
         {
-            CancelPin();
             e.Handled = true;
         }
     }
@@ -2235,6 +2377,15 @@ public sealed partial class MainPage : Page
     {
         try
         {
+            ProfilePhotoCircle.Visibility = Visibility.Collapsed;
+            ProfileInitialsCircle.Visibility = Visibility.Visible;
+            ProfileInitialsText.Visibility = Visibility.Visible;
+            DropdownPhotoCircle.Visibility = Visibility.Collapsed;
+            DropdownInitialsCircle.Visibility = Visibility.Visible;
+            DropdownInitialsText.Visibility = Visibility.Visible;
+            ProfilePhotoBrush.ImageSource = null;
+            DropdownPhotoBrush.ImageSource = null;
+
             if (_authenticatedCandidate == null)
             {
                 ProfileInitialsText.Text = "GU";
@@ -2244,7 +2395,7 @@ public sealed partial class MainPage : Page
                 return;
             }
 
-            // Set initials
+            // Set initials and display text immediately
             var initials = _authenticatedCandidate.GetInitials();
             ProfileInitialsText.Text = initials;
             DropdownInitialsText.Text = initials;
@@ -2253,33 +2404,48 @@ public sealed partial class MainPage : Page
                 : "Candidate";
             DropdownEmail.Text = _authenticatedCandidate.Email ?? "Not signed in";
 
-            // Try to load profile photo
+            // Decode avatar bytes via ProfileAvatarLoader into two independent BitmapImage instances
+            // (eliminates WinUI 3 collapsed ImageBrush deadlock for both header and collapsed dropdown)
             if (!string.IsNullOrWhiteSpace(_authenticatedCandidate.PhotoUrl))
             {
-                try
-                {
-                    var photoUri = new Uri(_authenticatedCandidate.PhotoUrl);
-                    var bitmapImage = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(photoUri);
-                    bitmapImage.ImageOpened += (s, e) =>
-                    {
-                        ProfilePhotoCircle.Visibility = Visibility.Visible;
-                        ProfileInitialsCircle.Visibility = Visibility.Collapsed;
-                        ProfileInitialsText.Visibility = Visibility.Collapsed;
-                        DropdownPhotoCircle.Visibility = Visibility.Visible;
-                    };
-                    bitmapImage.ImageFailed += (s, e) =>
-                    {
-                        // Keep initials visible on photo load failure
-                        ProfilePhotoCircle.Visibility = Visibility.Collapsed;
-                        DropdownPhotoCircle.Visibility = Visibility.Collapsed;
-                    };
-                    ProfilePhotoBrush.ImageSource = bitmapImage;
-                    DropdownPhotoBrush.ImageSource = bitmapImage;
-                }
-                catch
-                {
-                    // Fallback to initials on any error
-                }
+                int seq = Interlocked.Increment(ref _profileAvatarSeq);
+                _ = LoadProfileAvatarBitmapsAsync(_authenticatedCandidate.PhotoUrl, seq);
+            }
+        }
+        catch { }
+    }
+
+    private async Task LoadProfileAvatarBitmapsAsync(string photoUrl, int seq)
+    {
+        try
+        {
+            byte[]? bytes = await ProfileAvatarLoader.LoadAvatarBytesAsync(photoUrl);
+            if (bytes == null || seq != _profileAvatarSeq)
+            {
+                return;
+            }
+
+            var headerBitmap = await ProfileAvatarLoader.CreateBitmapImageAsync(bytes, 72);
+            var dropdownBitmap = await ProfileAvatarLoader.CreateBitmapImageAsync(bytes, 80);
+            if (seq != _profileAvatarSeq)
+            {
+                return;
+            }
+
+            if (headerBitmap != null)
+            {
+                ProfilePhotoBrush.ImageSource = headerBitmap;
+                ProfilePhotoCircle.Visibility = Visibility.Visible;
+                ProfileInitialsCircle.Visibility = Visibility.Collapsed;
+                ProfileInitialsText.Visibility = Visibility.Collapsed;
+            }
+
+            if (dropdownBitmap != null)
+            {
+                DropdownPhotoBrush.ImageSource = dropdownBitmap;
+                DropdownPhotoCircle.Visibility = Visibility.Visible;
+                DropdownInitialsCircle.Visibility = Visibility.Collapsed;
+                DropdownInitialsText.Visibility = Visibility.Collapsed;
             }
         }
         catch { }
@@ -2314,17 +2480,31 @@ public sealed partial class MainPage : Page
         {
             ProfileDropdownOverlay.Visibility = Visibility.Collapsed;
 
+            // Revoke persisted Google OAuth refresh token (best-effort) and clear DPAPI token store
+            try
+            {
+                var savedSession = _oauthSessionStore.LoadSession();
+                if (!string.IsNullOrWhiteSpace(savedSession?.RefreshToken))
+                {
+                    _ = PkceHelper.RevokeTokenAsync(savedSession.RefreshToken);
+                }
+            }
+            catch { }
+            _oauthSessionStore.Clear();
+            ProfileAvatarLoader.ClearCache();
+            CloseActiveOAuthPopup();
+
             // Clear Google session cookies from WebView2
             if (_isExamWebViewInitialized && ExamWebView.CoreWebView2?.CookieManager != null)
             {
-                ExamWebView.CoreWebView2.CookieManager.DeleteAllCookies();
+                WebViewEnvironmentHelper.ClearAllWebSessionCookies(ExamWebView.CoreWebView2);
             }
 
-            // Reset onboarding state (clears stored Google credentials)
+            // Reset onboarding state (clears stored Google profile)
             _onboardingStore.Reset();
             _authenticatedCandidate = null;
 
-            _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate logged out. Google session cleared.");
+            _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate logged out. OAuth session revoked and cleared.");
 
             // Stop assessment workers before returning to LaunchPage (MainWindow retains global lockdown until exit)
             try { _tabWorkerManager?.StopAll(); } catch { }

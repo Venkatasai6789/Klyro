@@ -173,4 +173,41 @@ public class OnboardingStateStoreTests : IDisposable
         // GetAuthenticatedUser must refuse to return corrupted user
         Assert.Null(_store.GetAuthenticatedUser());
     }
+
+    [Fact]
+    public void WebSessionTracking_PersistsPerEmailClearsOnAccountSwitchAndReset()
+    {
+        var userA = new Klyro.Core.Authentication.AuthenticatedUser
+        {
+            GoogleSub = "111",
+            Email = "student.a@gmail.com",
+            DisplayName = "Student A",
+            PhotoUrl = "https://lh3.googleusercontent.com/a/photoA=s96-c"
+        };
+        _store.SaveAuthenticatedUser(userA);
+        Assert.False(_store.IsWebSessionConnectedFor("student.a@gmail.com"));
+
+        _store.MarkWebSessionConnected("student.a@gmail.com");
+        Assert.True(_store.IsWebSessionConnectedFor("student.a@gmail.com"));
+        Assert.False(_store.IsWebSessionConnectedFor("student.b@gmail.com"));
+
+        // Switching to a different account must clear old web session email and stale photo
+        var userB = new Klyro.Core.Authentication.AuthenticatedUser
+        {
+            GoogleSub = "222",
+            Email = "student.b@gmail.com",
+            DisplayName = "Student B",
+            PhotoUrl = null
+        };
+        _store.SaveAuthenticatedUser(userB);
+        Assert.False(_store.IsWebSessionConnectedFor("student.a@gmail.com"));
+        Assert.False(_store.IsWebSessionConnectedFor("student.b@gmail.com"));
+        Assert.Null(_store.GetAuthenticatedUser()?.PhotoUrl);
+
+        _store.MarkWebSessionConnected("student.b@gmail.com");
+        Assert.True(_store.IsWebSessionConnectedFor("student.b@gmail.com"));
+
+        _store.Reset();
+        Assert.False(_store.IsWebSessionConnectedFor("student.b@gmail.com"));
+    }
 }

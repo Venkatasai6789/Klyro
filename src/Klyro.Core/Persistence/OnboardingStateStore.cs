@@ -21,6 +21,7 @@ public sealed class OnboardingState
     public string? GoogleGivenName { get; set; }
     public string? GoogleFamilyName { get; set; }
     public string? GoogleHostedDomain { get; set; }
+    public string? GoogleWebSessionEmail { get; set; }
     public string? AppVersion { get; set; } = "1.0.0";
 }
 
@@ -114,53 +115,109 @@ public sealed class OnboardingStateStore
     public void SaveAuthenticatedUser(AuthenticatedUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (!BrowserProfileDetector.IsValidGoogleEmail(user.Email))
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(user.Email))
         {
             return;
         }
 
         var state = LoadState();
-        state.GoogleEmail = user.Email.Trim();
-        state.GoogleDisplayName = BrowserProfileDetector.FormatCleanDisplayName(user.DisplayName, user.Email);
-        if (!string.IsNullOrWhiteSpace(user.PhotoUrl)) state.GooglePhotoUrl = user.PhotoUrl;
-        if (!string.IsNullOrWhiteSpace(user.GoogleSub)) state.GoogleSub = user.GoogleSub;
-        if (!string.IsNullOrWhiteSpace(user.GivenName)) state.GoogleGivenName = user.GivenName;
-        if (!string.IsNullOrWhiteSpace(user.FamilyName)) state.GoogleFamilyName = user.FamilyName;
-        if (!string.IsNullOrWhiteSpace(user.HostedDomain)) state.GoogleHostedDomain = user.HostedDomain;
+        string trimmedEmail = user.Email.Trim();
+        bool emailChanged = !string.IsNullOrWhiteSpace(state.GoogleEmail) &&
+                            !string.Equals(state.GoogleEmail.Trim(), trimmedEmail, StringComparison.OrdinalIgnoreCase);
+
+        state.GoogleEmail = trimmedEmail;
+        state.GoogleDisplayName = GoogleIdentityValidator.FormatCleanDisplayName(user.DisplayName, user.Email);
+        if (emailChanged)
+        {
+            state.GooglePhotoUrl = !string.IsNullOrWhiteSpace(user.PhotoUrl) ? user.PhotoUrl : null;
+            state.GoogleSub = !string.IsNullOrWhiteSpace(user.GoogleSub) ? user.GoogleSub : null;
+            state.GoogleGivenName = !string.IsNullOrWhiteSpace(user.GivenName) ? user.GivenName : null;
+            state.GoogleFamilyName = !string.IsNullOrWhiteSpace(user.FamilyName) ? user.FamilyName : null;
+            state.GoogleHostedDomain = !string.IsNullOrWhiteSpace(user.HostedDomain) ? user.HostedDomain : null;
+            state.GoogleWebSessionEmail = null;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(user.PhotoUrl)) state.GooglePhotoUrl = user.PhotoUrl;
+            if (!string.IsNullOrWhiteSpace(user.GoogleSub)) state.GoogleSub = user.GoogleSub;
+            if (!string.IsNullOrWhiteSpace(user.GivenName)) state.GoogleGivenName = user.GivenName;
+            if (!string.IsNullOrWhiteSpace(user.FamilyName)) state.GoogleFamilyName = user.FamilyName;
+            if (!string.IsNullOrWhiteSpace(user.HostedDomain)) state.GoogleHostedDomain = user.HostedDomain;
+        }
         SaveState(state);
     }
 
     public void MarkCompleted(AuthenticatedUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (!BrowserProfileDetector.IsValidGoogleEmail(user.Email))
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(user.Email))
         {
             return;
         }
 
         var state = LoadState();
+        string trimmedEmail = user.Email.Trim();
+        bool emailChanged = !string.IsNullOrWhiteSpace(state.GoogleEmail) &&
+                            !string.Equals(state.GoogleEmail.Trim(), trimmedEmail, StringComparison.OrdinalIgnoreCase);
+
         state.IsFirstRunCompleted = true;
         state.CompletedAt = DateTime.UtcNow;
-        state.GoogleEmail = user.Email.Trim();
-        state.GoogleDisplayName = BrowserProfileDetector.FormatCleanDisplayName(user.DisplayName, user.Email);
-        if (!string.IsNullOrWhiteSpace(user.PhotoUrl)) state.GooglePhotoUrl = user.PhotoUrl;
-        if (!string.IsNullOrWhiteSpace(user.GoogleSub)) state.GoogleSub = user.GoogleSub;
-        if (!string.IsNullOrWhiteSpace(user.GivenName)) state.GoogleGivenName = user.GivenName;
-        if (!string.IsNullOrWhiteSpace(user.FamilyName)) state.GoogleFamilyName = user.FamilyName;
-        if (!string.IsNullOrWhiteSpace(user.HostedDomain)) state.GoogleHostedDomain = user.HostedDomain;
+        state.GoogleEmail = trimmedEmail;
+        state.GoogleDisplayName = GoogleIdentityValidator.FormatCleanDisplayName(user.DisplayName, user.Email);
+        if (emailChanged)
+        {
+            state.GooglePhotoUrl = !string.IsNullOrWhiteSpace(user.PhotoUrl) ? user.PhotoUrl : null;
+            state.GoogleSub = !string.IsNullOrWhiteSpace(user.GoogleSub) ? user.GoogleSub : null;
+            state.GoogleGivenName = !string.IsNullOrWhiteSpace(user.GivenName) ? user.GivenName : null;
+            state.GoogleFamilyName = !string.IsNullOrWhiteSpace(user.FamilyName) ? user.FamilyName : null;
+            state.GoogleHostedDomain = !string.IsNullOrWhiteSpace(user.HostedDomain) ? user.HostedDomain : null;
+            state.GoogleWebSessionEmail = null;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(user.PhotoUrl)) state.GooglePhotoUrl = user.PhotoUrl;
+            if (!string.IsNullOrWhiteSpace(user.GoogleSub)) state.GoogleSub = user.GoogleSub;
+            if (!string.IsNullOrWhiteSpace(user.GivenName)) state.GoogleGivenName = user.GivenName;
+            if (!string.IsNullOrWhiteSpace(user.FamilyName)) state.GoogleFamilyName = user.FamilyName;
+            if (!string.IsNullOrWhiteSpace(user.HostedDomain)) state.GoogleHostedDomain = user.HostedDomain;
+        }
         SaveState(state);
+    }
+
+    public void MarkWebSessionConnected(string email)
+    {
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            return;
+        }
+
+        var state = LoadState();
+        state.GoogleWebSessionEmail = email.Trim();
+        SaveState(state);
+    }
+
+    public bool IsWebSessionConnectedFor(string? email)
+    {
+        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            return false;
+        }
+
+        var state = LoadState();
+        return !string.IsNullOrWhiteSpace(state.GoogleWebSessionEmail) &&
+               string.Equals(state.GoogleWebSessionEmail.Trim(), email!.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     public AuthenticatedUser? GetAuthenticatedUser()
     {
         var state = LoadState();
-        if (string.IsNullOrWhiteSpace(state.GoogleEmail) || !BrowserProfileDetector.IsValidGoogleEmail(state.GoogleEmail))
+        if (string.IsNullOrWhiteSpace(state.GoogleEmail) || !GoogleIdentityValidator.IsValidGoogleEmail(state.GoogleEmail))
         {
             return null;
         }
 
         var cleanEmail = state.GoogleEmail.Trim();
-        var cleanDisplayName = BrowserProfileDetector.FormatCleanDisplayName(state.GoogleDisplayName, cleanEmail);
+        var cleanDisplayName = GoogleIdentityValidator.FormatCleanDisplayName(state.GoogleDisplayName, cleanEmail);
 
         return new AuthenticatedUser
         {

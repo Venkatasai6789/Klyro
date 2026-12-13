@@ -78,4 +78,44 @@ public static class WebViewEnvironmentHelper
         settings.IsSwipeNavigationEnabled = false;
         settings.IsPinchZoomEnabled = false;
     }
+
+    /// <summary>
+    /// Checks whether the shared Exam WebView2 profile currently holds active Google authentication
+    /// session cookies (enabling 1-click Google SSO on CodeChef and Google Forms).
+    /// </summary>
+    public static async Task<bool> HasActiveGoogleWebSessionAsync(CoreWebView2? coreWebView2)
+    {
+        if (coreWebView2?.CookieManager == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var cookies = await coreWebView2.CookieManager.GetCookiesAsync("https://accounts.google.com");
+            foreach (var c in cookies)
+            {
+                if (c.Name is "SID" or "SSID" or "SAPISID" or "HSID" or "__Secure-1PSID" or "__Secure-3PSID")
+                {
+                    return true;
+                }
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Clears all cookies from the shared Exam WebView2 profile so switching Google accounts
+    /// or signing out never leaks previous student sessions into CodeChef or Google Forms.
+    /// </summary>
+    public static void ClearAllWebSessionCookies(CoreWebView2? coreWebView2)
+    {
+        try
+        {
+            coreWebView2?.CookieManager?.DeleteAllCookies();
+        }
+        catch { }
+    }
 }
