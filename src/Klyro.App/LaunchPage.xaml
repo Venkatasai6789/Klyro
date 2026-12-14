@@ -21,8 +21,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource KlyroBodyFontFamily}" />
             <Setter Property="FontSize" Value="14.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CharacterSpacing" Value="-6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-4" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -89,8 +89,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource KlyroBodyFontFamily}" />
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CharacterSpacing" Value="-6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -157,8 +157,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource KlyroBodyFontFamily}" />
             <Setter Property="FontSize" Value="14.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CharacterSpacing" Value="-6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-4" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -286,8 +286,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource KlyroBodyFontFamily}" />
             <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CharacterSpacing" Value="-6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -354,8 +354,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource KlyroBodyFontFamily}" />
             <Setter Property="FontSize" Value="14.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CharacterSpacing" Value="-6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-4" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -872,27 +872,27 @@
                                        Text="Klyro"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="46"
-                                       FontWeight="Medium"
-                                       CharacterSpacing="-25"
+                                       FontWeight="Bold"
+                                       CharacterSpacing="-30"
                                        Foreground="{ThemeResource InkPrimaryBrush}" />
 
                             <TextBlock x:Name="StartupSubtitleText"
                                        Text="Secure Assessment Browser"
                                        FontSize="17"
                                        FontWeight="SemiBold"
-                                       CharacterSpacing="-15"
+                                       CharacterSpacing="-8"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
-                                       Margin="0,6,0,0" />
+                                       Margin="0,8,0,0" />
 
                             <TextBlock x:Name="StartupBodyText"
                                        Text="A focused, locked-down browser built for fair assessments."
                                        FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        LineHeight="22"
-                                       Margin="0,12,0,0" />
+                                       Margin="0,10,0,0" />
 
                             <!-- Fluid Pill Progress Bar -->
                             <Border x:Name="ProgressBarTrack"
@@ -986,12 +986,12 @@
                                                VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="Secure&#x0a;Environment"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
 
                                 <Border Grid.Column="1" Width="1" Height="30" Background="{ThemeResource LineBorderBrush}" VerticalAlignment="Top" Margin="0,8,0,0" />
@@ -1012,12 +1012,12 @@
                                                VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="Distraction&#x0a;Free"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
 
                                 <Border Grid.Column="3" Width="1" Height="30" Background="{ThemeResource LineBorderBrush}" VerticalAlignment="Top" Margin="0,8,0,0" />
@@ -1038,12 +1038,12 @@
                                                VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="Trusted by&#x0a;Institutions"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -1073,18 +1073,18 @@
 
                             <TextBlock x:Name="WelcomeHeadlinePrefix"
                                        Text="Welcome to"
-                                       FontFamily="{StaticResource KlyroDisplayFontFamily}"
-                                       FontSize="36"
-                                       FontWeight="Medium"
-                                       CharacterSpacing="-25"
-                                       Foreground="{ThemeResource InkPrimaryBrush}"
-                                       LineHeight="42" />
+                                       FontFamily="{StaticResource KlyroBodyFontFamily}"
+                                       FontSize="20"
+                                       FontWeight="SemiBold"
+                                       CharacterSpacing="-8"
+                                       Foreground="{ThemeResource InkSecondaryBrush}"
+                                       LineHeight="26" />
                             <TextBlock x:Name="WelcomeWordmarkText"
                                        Text="Klyro"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="46"
-                                       FontWeight="Medium"
-                                       CharacterSpacing="-25"
+                                       FontWeight="Bold"
+                                       CharacterSpacing="-30"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        LineHeight="52"
                                        Margin="0,2,0,0" />
@@ -1093,11 +1093,11 @@
                                        Text="Connect your account and verify your device before starting."
                                        FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        LineHeight="22"
-                                       Margin="0,14,0,0" />
+                                       Margin="0,12,0,0" />
 
                             <!-- 3-Column Interactive Feature Tiles -->
                             <Grid Margin="0,26,0,0">
@@ -1132,12 +1132,12 @@
                                     </Border>
                                     <TextBlock x:Name="WText1"
                                                Text="Secure&#x0a;Environment"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
 
                                 <Border Grid.Column="1" Width="1" Height="30" Background="{ThemeResource LineBorderBrush}" VerticalAlignment="Top" Margin="0,8,0,0" />
@@ -1165,12 +1165,12 @@
                                     </Border>
                                     <TextBlock x:Name="WText2"
                                                Text="Distraction&#x0a;Free"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
 
                                 <Border Grid.Column="3" Width="1" Height="30" Background="{ThemeResource LineBorderBrush}" VerticalAlignment="Top" Margin="0,8,0,0" />
@@ -1198,12 +1198,12 @@
                                     </Border>
                                     <TextBlock x:Name="WText3"
                                                Text="Trusted by&#x0a;Institutions"
-                                               FontSize="12"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center"
-                                               LineHeight="16" />
+                                               LineHeight="17" />
                                 </StackPanel>
                             </Grid>
 
@@ -1221,16 +1221,16 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="1" Margin="0,0,12,0">
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0">
                                         <TextBlock Text="Theme"
-                                                   FontSize="13"
+                                                   FontSize="13.5"
                                                    FontWeight="SemiBold"
-                                                   CharacterSpacing="-6"
+                                                   CharacterSpacing="-4"
                                                    Foreground="{ThemeResource InkPrimaryBrush}" />
                                         <TextBlock x:Name="WelcomeThemeHintText"
                                                    Text="Follows system style"
-                                                   FontSize="11.5"
-                                                   CharacterSpacing="-6"
+                                                   FontSize="12"
+                                                   CharacterSpacing="0"
                                                    Foreground="{ThemeResource InkSecondaryBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
@@ -1275,8 +1275,8 @@
                                 <TextBlock x:Name="GetStartedLabel"
                                            Text="Get Started"
                                            FontSize="14.5"
-                                           FontWeight="Medium"
-                                           CharacterSpacing="-6"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="-4"
                                            Foreground="{ThemeResource OnPrimaryBrush}"
                                            VerticalAlignment="Center"
                                            HorizontalAlignment="Center" />
@@ -1317,7 +1317,7 @@
                                        Text="Connect your account"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="36"
-                                       FontWeight="Medium"
+                                       FontWeight="Bold"
                                        CharacterSpacing="-25"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        TextWrapping="Wrap"
@@ -1327,7 +1327,7 @@
                                        Text="Sign in with your university Google account."
                                        FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        LineHeight="22"
@@ -1369,8 +1369,8 @@
                                     <TextBlock x:Name="GoogleButtonText"
                                                Text="Continue with Google"
                                                FontSize="14.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="-4"
                                                Foreground="{ThemeResource GoogleBtnFgBrush}"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
@@ -1466,7 +1466,7 @@
                                        Text="You're signed in"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="36"
-                                       FontWeight="Medium"
+                                       FontWeight="Bold"
                                        CharacterSpacing="-25"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        LineHeight="42" />
@@ -1475,7 +1475,7 @@
                                        Text="Your account is verified and ready for environment checks."
                                        FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        LineHeight="22"
@@ -1574,8 +1574,8 @@
                                 <TextBlock x:Name="ContinueLabel"
                                            Text="Continue"
                                            FontSize="14.5"
-                                           FontWeight="Medium"
-                                           CharacterSpacing="-6"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="-4"
                                            Foreground="{ThemeResource OnPrimaryBrush}"
                                            VerticalAlignment="Center"
                                            HorizontalAlignment="Center" />
@@ -1609,7 +1609,7 @@
                                        Text="Prepare your environment"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="36"
-                                       FontWeight="Medium"
+                                       FontWeight="Bold"
                                        CharacterSpacing="-25"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        TextWrapping="Wrap"
@@ -1617,12 +1617,12 @@
 
                             <TextBlock x:Name="PreflightPrepareBodyText"
                                        Text="Klyro verifies your account, network, and device security."
-                                       FontSize="14"
+                                       FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
-                                       LineHeight="21"
+                                       LineHeight="22"
                                        Margin="0,10,0,0" />
 
                             <!-- Unified Candidate Identity Card -->
@@ -1725,8 +1725,8 @@
                                 <TextBlock x:Name="StartCheckLabel"
                                            Text="Start Check"
                                            FontSize="14.5"
-                                           FontWeight="Medium"
-                                           CharacterSpacing="-6"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="-4"
                                            Foreground="{ThemeResource OnPrimaryBrush}"
                                            VerticalAlignment="Center"
                                            HorizontalAlignment="Center" />
@@ -1765,9 +1765,9 @@
                                     </Border>
                                     <TextBlock x:Name="CapText1"
                                                Text="Account"
-                                               FontSize="11.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center" />
                                 </StackPanel>
@@ -1795,9 +1795,9 @@
                                     </Border>
                                     <TextBlock x:Name="CapText2"
                                                Text="Network"
-                                               FontSize="11.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center" />
                                 </StackPanel>
@@ -1825,9 +1825,9 @@
                                     </Border>
                                     <TextBlock x:Name="CapText3"
                                                Text="Internet"
-                                               FontSize="11.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center" />
                                 </StackPanel>
@@ -1855,9 +1855,9 @@
                                     </Border>
                                     <TextBlock x:Name="CapText4"
                                                Text="Assessment"
-                                               FontSize="11.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center" />
                                 </StackPanel>
@@ -1885,9 +1885,9 @@
                                     </Border>
                                     <TextBlock x:Name="CapText5"
                                                Text="Security"
-                                               FontSize="11.5"
-                                               FontWeight="Medium"
-                                               CharacterSpacing="-6"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="0"
                                                Foreground="{ThemeResource InkSecondaryBrush}"
                                                TextAlignment="Center" />
                                 </StackPanel>
@@ -1914,7 +1914,7 @@
                                        Text="Verifying environment"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="34"
-                                       FontWeight="Medium"
+                                       FontWeight="Bold"
                                        CharacterSpacing="-25"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        TextWrapping="Wrap"
@@ -1922,11 +1922,12 @@
 
                             <TextBlock x:Name="PreflightCheckingBodyText"
                                        Text="Confirming your account, network, and device security."
-                                       FontSize="14"
+                                       FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
+                                       LineHeight="22"
                                        Margin="0,8,0,0" />
 
                             <!-- Hidden compatibility binding for progress value -->
@@ -1954,9 +1955,9 @@
                                                     <Ellipse x:Name="PreflightSummaryDot" Width="7" Height="7" Fill="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                                                     <TextBlock x:Name="PreflightSummaryLabel"
                                                                Text="Running checks"
-                                                               FontSize="12.5"
+                                                               FontSize="13"
                                                                FontWeight="SemiBold"
-                                                               CharacterSpacing="-6"
+                                                               CharacterSpacing="-4"
                                                                Foreground="{ThemeResource InkPrimaryBrush}"
                                                                VerticalAlignment="Center" />
                                                 </StackPanel>
@@ -2018,12 +2019,12 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,12,0" Spacing="1">
-                                                <TextBlock x:Name="AccountTitleText" Text="Account" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                <TextBlock x:Name="AccountSubtitleText" Text="Pending" FontSize="12" CharacterSpacing="-6" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="AccountTitleText" Text="Account" FontSize="14" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                <TextBlock x:Name="AccountSubtitleText" Text="Pending" FontSize="12.5" CharacterSpacing="0" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock x:Name="AccountStatusText" Text="" FontSize="12" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="AccountStatusText" Text="" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                                                 <Grid Width="24" Height="24" VerticalAlignment="Center">
                                                     <Border x:Name="AccountWaitingIcon" Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PendingDotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <ProgressRing x:Name="AccountProgressRing" Width="18" Height="18" MinWidth="0" MinHeight="0" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -2078,12 +2079,12 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,12,0" Spacing="1">
-                                                <TextBlock x:Name="NetworkTitleText" Text="Network" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                <TextBlock x:Name="NetworkSubtitleText" Text="Pending" FontSize="12" CharacterSpacing="-6" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="NetworkTitleText" Text="Network" FontSize="14" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                <TextBlock x:Name="NetworkSubtitleText" Text="Pending" FontSize="12.5" CharacterSpacing="0" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock x:Name="NetworkStatusText" Text="" FontSize="12" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="NetworkStatusText" Text="" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                                                 <Grid Width="24" Height="24" VerticalAlignment="Center">
                                                     <Border x:Name="NetworkWaitingIcon" Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PendingDotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <ProgressRing x:Name="NetworkProgressRing" Width="18" Height="18" MinWidth="0" MinHeight="0" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -2138,12 +2139,12 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,12,0" Spacing="1">
-                                                <TextBlock x:Name="InternetTitleText" Text="Internet" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                <TextBlock x:Name="InternetSubtitleText" Text="Pending" FontSize="12" CharacterSpacing="-6" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="InternetTitleText" Text="Internet" FontSize="14" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                <TextBlock x:Name="InternetSubtitleText" Text="Pending" FontSize="12.5" CharacterSpacing="0" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock x:Name="InternetStatusText" Text="" FontSize="12" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="InternetStatusText" Text="" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                                                 <Grid Width="24" Height="24" VerticalAlignment="Center">
                                                     <Border x:Name="InternetWaitingIcon" Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PendingDotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <ProgressRing x:Name="InternetProgressRing" Width="18" Height="18" MinWidth="0" MinHeight="0" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -2198,12 +2199,12 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,12,0" Spacing="1">
-                                                <TextBlock x:Name="AssessmentTitleText" Text="Assessment" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                <TextBlock x:Name="AssessmentSubtitleText" Text="Pending" FontSize="12" CharacterSpacing="-6" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="AssessmentTitleText" Text="Assessment" FontSize="14" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                <TextBlock x:Name="AssessmentSubtitleText" Text="Pending" FontSize="12.5" CharacterSpacing="0" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock x:Name="AssessmentStatusText" Text="" FontSize="12" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="AssessmentStatusText" Text="" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                                                 <Grid Width="24" Height="24" VerticalAlignment="Center">
                                                     <Border x:Name="AssessmentWaitingIcon" Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PendingDotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <ProgressRing x:Name="AssessmentProgressRing" Width="18" Height="18" MinWidth="0" MinHeight="0" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -2259,12 +2260,12 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,12,0" Spacing="1">
-                                                <TextBlock x:Name="SecurityTitleText" Text="Security" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                <TextBlock x:Name="SecuritySubtitleText" Text="Pending" FontSize="12" CharacterSpacing="-6" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="SecurityTitleText" Text="Security" FontSize="14" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                <TextBlock x:Name="SecuritySubtitleText" Text="Pending" FontSize="12.5" CharacterSpacing="0" Foreground="{ThemeResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock x:Name="SecurityStatusText" Text="" FontSize="12" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="SecurityStatusText" Text="" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                                                 <Grid Width="24" Height="24" VerticalAlignment="Center">
                                                     <Border x:Name="SecurityWaitingIcon" Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PendingDotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <ProgressRing x:Name="SecurityProgressRing" Width="18" Height="18" MinWidth="0" MinHeight="0" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -2358,19 +2359,19 @@
                                        Text="Remote access detected"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="34"
-                                       FontWeight="Medium"
+                                       FontWeight="Bold"
                                        CharacterSpacing="-25"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        TextWrapping="Wrap"
                                        LineHeight="40" />
 
                             <TextBlock Text="Close any remote desktop or screen-sharing apps to continue."
-                                       FontSize="14"
+                                       FontSize="14.5"
                                        FontWeight="Normal"
-                                       CharacterSpacing="-6"
+                                       CharacterSpacing="0"
                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
-                                       LineHeight="21"
+                                       LineHeight="22"
                                        Margin="0,10,0,0" />
 
                             <!-- Unified Architectural Issue & Steps Panel -->
@@ -2854,8 +2855,8 @@
                                 </Viewbox>
                             </Border>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="Invigilator Authorization" FontSize="16" FontWeight="SemiBold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" />
-                                <TextBlock Text="Enter proctor PIN to continue offline" FontSize="12.5" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                <TextBlock Text="Invigilator Authorization" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="18" FontWeight="Bold" CharacterSpacing="-18" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                <TextBlock Text="Enter proctor PIN to continue offline" FontSize="13" CharacterSpacing="0" Foreground="{ThemeResource InkSecondaryBrush}" />
                             </StackPanel>
                         </StackPanel>
 

@@ -70,6 +70,11 @@ Static variable-weight TTF files bundled in `src/Klyro.App/Assets/Fonts/` (`SIL 
 
 - **`KlyroBodyFontFamily`:** `ms-appx:///Assets/Fonts/#Inter`, falling back through `Inter, Segoe UI Variable, Segoe UI`
 - **`KlyroDisplayFontFamily`:** `ms-appx:///Assets/Fonts/#Inter Display`, falling back through `Inter, Segoe UI Variable Display`
+- **4-Tier Weight & Tracking Scale:**
+  - **Tier 1 (Display Headings `18–50px`, Brand Wordmarks):** `Inter Display` `Bold (700)`, tight display tracking (`CharacterSpacing="-20"` to `"-30"`). Lead-in `"Welcome to"` (`56%` display size) uses `SemiBold (600)` in `InkSecondaryBrush` for clear brand contrast above bold `"Klyro"`.
+  - **Tier 2 (Primary/Secondary/Google/Danger CTAs, Feature Tiles, Tabs, Check Rows):** `Inter` `SemiBold (600)`, crisp control tracking (`-2` to `-4`).
+  - **Tier 3 (Interactive Micro Controls & Badges):** `Inter` `Medium (500)` (`System | Light | Dark` inactive pills, launchpad protection chips).
+  - **Tier 4 (Subtitles, Body Copy & Footnotes):** `Inter` `Normal (400)`, open neutral tracking (`0`) with `LineHeight` `21–22` for relaxed reading on 96-DPI displays.
 - **Tabular Alignment:** Applied on numeric latency telemetry, countdowns, and preflight progress indices (`Typography.NumeralAlignment="Tabular"`).
 - **Clear CTA & Control Hierarchy:** Each screen/modal presents a single Sapphire-Cobalt `Primary` CTA, bordered `Secondary` escape routes (`Cancel`, `Check Again`, `Back`), and semantic Crimson `Danger` exit actions.
 

@@ -912,8 +912,8 @@ public sealed partial class LaunchPage : Page
         StartupWordmarkText.FontSize = wordmarkSize;
         WelcomeWordmarkText.FontSize = wordmarkSize;
         WelcomeWordmarkText.LineHeight = wordmarkSize + 6;
-        WelcomeHeadlinePrefix.FontSize = displayHeadline;
-        WelcomeHeadlinePrefix.LineHeight = displayHeadline + 6;
+        WelcomeHeadlinePrefix.FontSize = Math.Max(19, Math.Round(displayHeadline * 0.56));
+        WelcomeHeadlinePrefix.LineHeight = WelcomeHeadlinePrefix.FontSize + 6;
         AccountSetupTitleText.FontSize = displayHeadline;
         AccountSetupTitleText.LineHeight = displayHeadline + 6;
         AccountConnectedTitleText.FontSize = displayHeadline;

@@ -131,7 +131,8 @@
             <Setter Property="Height" Value="38" />
             <Setter Property="MinWidth" Value="102" />
             <Setter Property="Padding" Value="22,0" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
             <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
             <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
@@ -241,7 +242,8 @@
             <Setter Property="BorderBrush" Value="{ThemeResource PrimaryRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -299,7 +301,8 @@
             <Setter Property="BorderBrush" Value="{ThemeResource SecondaryBtnBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -357,7 +360,8 @@
             <Setter Property="BorderBrush" Value="{ThemeResource DangerBtnBgBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -415,7 +419,8 @@
             <Setter Property="BorderBrush" Value="{ThemeResource SecondaryBtnBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="-2" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -781,7 +786,7 @@
                             BorderThickness="1,1,1,0">
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
-                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="12.5" FontWeight="Medium" CharacterSpacing="-6" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="13" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -808,7 +813,7 @@
                                                 VerticalAlignment="Center"
                                                 HorizontalContentAlignment="Center"
                                                 VerticalContentAlignment="Center" />
-                                <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="12.5" FontWeight="Medium" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="13" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -1191,7 +1196,7 @@
                                     ToolTipService.ToolTip="Search allowed portals"
                                     AutomationProperties.Name="Search"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="Search" FontSize="13.5" FontWeight="Medium" Foreground="{ThemeResource OnPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Search" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-2" Foreground="{ThemeResource OnPrimaryBrush}" VerticalAlignment="Center" />
                             </Button>
                         </Grid>
                     </Border>
@@ -1217,7 +1222,7 @@
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
-                                <TextBlock Text="CodeChef" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="CodeChef" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-2" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -1242,7 +1247,7 @@
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
-                                <TextBlock Text="Google Forms" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Google Forms" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-2" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -1286,9 +1291,9 @@
                         <StackPanel Spacing="6" HorizontalAlignment="Center">
                             <TextBlock Text="Website blocked"
                                        FontFamily="{StaticResource KlyroDisplayFontFamily}"
-                                       FontSize="17"
-                                       FontWeight="SemiBold"
-                                       CharacterSpacing="-15"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       CharacterSpacing="-20"
                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                        HorizontalAlignment="Center"
                                        TextAlignment="Center" />
@@ -1320,7 +1325,7 @@
                 <Border Background="{ThemeResource SurfaceBgBrush}" BorderBrush="{ThemeResource LineBorderBrush}" BorderThickness="1" CornerRadius="12" Width="520" Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="16" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xEB55;" FontSize="40" Foreground="{ThemeResource DangerBrush}" HorizontalAlignment="Center" />
-                        <TextBlock Text="Assessment Service Unreachable" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="18" FontWeight="SemiBold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Assessment Service Unreachable" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="20" FontWeight="Bold" CharacterSpacing="-20" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                         <TextBlock x:Name="ExamErrorMessage" Text="Unable to establish a secure connection to CodeChef. Please authenticate with campus Wi-Fi or check your internet connection." FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,8,0,0">
                             <Button Content="Open Campus Wi-Fi Login" Click="WifiPortalButton_Click" Style="{StaticResource PillPrimaryButtonStyle}" />
@@ -1336,7 +1341,7 @@
             <!-- Pre-flight Environmental Verification Screen -->
             <Grid x:Name="PreflightOverlay" Background="{ThemeResource ShellBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="20">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Width="440">
-                    <TextBlock Text="Preparing Your Assessment Environment" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="20" FontWeight="Medium" CharacterSpacing="-20" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Preparing Your Assessment Environment" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="22" FontWeight="Bold" CharacterSpacing="-22" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                     <TextBlock Text="Please wait while Klyro verifies device and network security policies." FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" HorizontalAlignment="Center" />
                     <ProgressBar x:Name="PreflightProgressBar" IsIndeterminate="True" Margin="0,8" Foreground="{ThemeResource PrimaryActionBrush}" />
                     <StackPanel x:Name="PreflightCheckList" Spacing="8" Margin="0,8">
@@ -1369,7 +1374,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="SECURITY RESTRICTION ENFORCED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{ThemeResource DangerBrush}" />
-                                <TextBlock Text="Assessment Temporarily Restricted" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="20" FontWeight="Medium" CharacterSpacing="-20" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                <TextBlock Text="Assessment Temporarily Restricted" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="22" FontWeight="Bold" CharacterSpacing="-22" Foreground="{ThemeResource InkPrimaryBrush}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -1552,7 +1557,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Wi-Fi" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Wi-Fi" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="16" FontWeight="Bold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                             <Button x:Name="WifiRefreshButton"
                                     Grid.Column="1"
                                     Style="{StaticResource CompactPillButtonStyle}"
@@ -1720,7 +1725,7 @@
                                 </Ellipse>
                             </Grid>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="188" />
+                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="14.5" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="{ThemeResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="188" />
                                 <TextBlock x:Name="DropdownEmail" Text="email@example.com" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="188" />
                             </StackPanel>
                         </StackPanel>
@@ -1877,8 +1882,8 @@
                                     </Viewbox>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="Invigilator Authorization" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="16.5" FontWeight="SemiBold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" />
-                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="12.5" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                    <TextBlock Text="Invigilator Authorization" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="18" FontWeight="Bold" CharacterSpacing="-18" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
                                 </StackPanel>
                             </StackPanel>
 
@@ -1962,7 +1967,7 @@
                                                   Data="M16.82,6.75 A7.5,7.5 0 1 1 7.18,6.75 M12,3.5 V11.5" />
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="Exit" FontSize="13.5" FontWeight="Medium" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                    <TextBlock Text="Exit" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-4" Foreground="#FFFFFF" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </Grid>
