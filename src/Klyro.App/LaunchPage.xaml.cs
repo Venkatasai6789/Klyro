@@ -721,6 +721,20 @@ public sealed partial class LaunchPage : Page
                     return;
                 }
 
+                // Never capture or upload forensic screenshots during preflight / startup screens
+                FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(false);
+
+                if (cmdArgs.Any(a => a.Equals("--simulate-vm", StringComparison.OrdinalIgnoreCase)))
+                {
+                    PageLog("CLI switch --simulate-vm detected. Displaying Virtual Machine violation screen immediately...");
+                    StartupStateGrid.Visibility = Visibility.Collapsed;
+                    StartupStateGrid.Opacity = 0.0;
+                    ShowRemoteAccessErrorScreen(
+                        "Virtual machine environment detected (Oracle VirtualBox). Assessments must run directly on a physical Windows workstation.",
+                        Klyro.Core.Security.RemoteAccess.DetectionCategory.VirtualMachine);
+                    return;
+                }
+
                 if (cmdArgs.Any(a => a.Equals("--simulate-remote", StringComparison.OrdinalIgnoreCase) ||
                                      a.Equals("--screen-error", StringComparison.OrdinalIgnoreCase) ||
                                      a.Equals("--remote-access-detected", StringComparison.OrdinalIgnoreCase)))
@@ -3379,7 +3393,9 @@ public sealed partial class LaunchPage : Page
 
                 if (failedItem?.Id == PreflightCheckId.SecureEnvironment || secResult?.IsBlocked == true)
                 {
-                    ShowRemoteAccessErrorScreen(secResult?.Details ?? failedItem?.DiagnosticDetails);
+                    ShowRemoteAccessErrorScreen(
+                        secResult?.Details ?? failedItem?.DiagnosticDetails,
+                        secResult?.Category ?? Klyro.Core.Security.RemoteAccess.DetectionCategory.WindowsRemoteDesktop);
                 }
                 else
                 {
@@ -3404,11 +3420,56 @@ public sealed partial class LaunchPage : Page
         }
     }
 
-    private void ShowRemoteAccessErrorScreen(string? details)
+    private void ShowRemoteAccessErrorScreen(
+        string? details,
+        Klyro.Core.Security.RemoteAccess.DetectionCategory category = Klyro.Core.Security.RemoteAccess.DetectionCategory.WindowsRemoteDesktop)
     {
-        PageLog($"Showing Remote Access Error screen (Screenshot 2). Details: {details}");
+        PageLog($"Showing Environment Security Violation screen ({category}). Details: {details}");
         PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
         PreflightCheckingStateGrid.Opacity = 0.0;
+
+        switch (category)
+        {
+            case Klyro.Core.Security.RemoteAccess.DetectionCategory.VirtualMachine:
+                RemoteAccessTitleText.Text = "Virtual machine detected";
+                RemoteAccessSubtitleText.Text = "Klyro cannot run inside VirtualBox, VMware, or other virtualized environments.";
+                RemoteAccessStep1Text.Text = "Exit VirtualBox, VMware, QEMU, or any virtual machine guest.";
+                RemoteAccessStep2Text.Text = "Launch Klyro directly on your physical Windows workstation.";
+                RemoteAccessStep3Text.Text = "Sign in again on the host system to start your assessment.";
+                break;
+
+            case Klyro.Core.Security.RemoteAccess.DetectionCategory.DualScreen:
+                RemoteAccessTitleText.Text = "Multiple displays detected";
+                RemoteAccessSubtitleText.Text = "Disconnect external monitors or projectors before starting your assessment.";
+                RemoteAccessStep1Text.Text = "Unplug any secondary HDMI, DisplayPort, USB-C, or wireless display.";
+                RemoteAccessStep2Text.Text = "Set Windows display mode to PC screen only (single monitor).";
+                RemoteAccessStep3Text.Text = "Select Check Again to re-verify your device.";
+                break;
+
+            case Klyro.Core.Security.RemoteAccess.DetectionCategory.ScreenRecording:
+                RemoteAccessTitleText.Text = "Screen recording detected";
+                RemoteAccessSubtitleText.Text = "Close any screen recording or capture software to continue.";
+                RemoteAccessStep1Text.Text = "Close OBS Studio, Bandicam, ShareX, Camtasia, Loom, or Game Bar.";
+                RemoteAccessStep2Text.Text = "Stop any active screen capture or recording session.";
+                RemoteAccessStep3Text.Text = "Select Check Again to re-verify your device.";
+                break;
+
+            case Klyro.Core.Security.RemoteAccess.DetectionCategory.StealthOverlay:
+                RemoteAccessTitleText.Text = "Unauthorized overlay detected";
+                RemoteAccessSubtitleText.Text = "Close hidden or capture-exempt floating applications to continue.";
+                RemoteAccessStep1Text.Text = "Close any floating assistant, note overlay, or third-party HUD app.";
+                RemoteAccessStep2Text.Text = "Ensure only Klyro is open on your desktop.";
+                RemoteAccessStep3Text.Text = "Select Check Again to re-verify your device.";
+                break;
+
+            default:
+                RemoteAccessTitleText.Text = "Remote access detected";
+                RemoteAccessSubtitleText.Text = "Close any remote desktop or screen-sharing apps to continue.";
+                RemoteAccessStep1Text.Text = "Close AnyDesk, TeamViewer, or Remote Desktop.";
+                RemoteAccessStep2Text.Text = "End any active screen-sharing session.";
+                RemoteAccessStep3Text.Text = "Select Check Again to re-verify your device.";
+                break;
+        }
 
         RemoteAccessDetectedIssueText.Text = string.IsNullOrWhiteSpace(details)
             ? "Active remote desktop or remote access session is running on this device."

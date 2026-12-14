@@ -55,6 +55,7 @@ public sealed class FirebaseAuthSessionService : IDisposable
     public event EventHandler? SessionMaxDurationReached;
     public event EventHandler<RemoteExitCommandEventArgs>? RemoteExitRequested;
     public event EventHandler<AllowedOriginsUpdatedEventArgs>? AllowedOriginsUpdated;
+    public event EventHandler<string>? RecheckAuthorized;
 
     public FirebaseAuthSession? CurrentSession
     {
@@ -1331,6 +1332,49 @@ public sealed class FirebaseAuthSessionService : IDisposable
             return;
         }
 
+        if (string.Equals(cmdType, "AUTHORIZE_RECHECK", StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_stateLock)
+            {
+                if (!_handledCommandIds.Add(cmdId))
+                {
+                    return;
+                }
+            }
+
+            string recheckReason = cmdEl.TryGetProperty("reason", out var rcReasonEl) && rcReasonEl.ValueKind == JsonValueKind.String
+                ? (rcReasonEl.GetString() ?? "Administrator authorized environment re-check").Trim()
+                : "Administrator authorized environment re-check";
+
+            Log($"Received AUTHORIZE_RECHECK command '{cmdId}' ({recheckReason}). Acknowledging and triggering re-check...");
+
+            try
+            {
+                var token = await GetValidIdTokenAsync(ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    var dbBase = Options.DatabaseUrl.TrimEnd('/');
+                    long ackNow = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    await SendJsonAsync(
+                        HttpMethod.Put,
+                        $"{dbBase}/commands/{Uri.EscapeDataString(sessionId)}/{Uri.EscapeDataString(cmdId)}/ackAt.json?auth={Uri.EscapeDataString(token)}",
+                        ackNow,
+                        ct).ConfigureAwait(false);
+                }
+            }
+            catch { }
+
+            try
+            {
+                RecheckAuthorized?.Invoke(this, recheckReason);
+            }
+            catch (Exception ex)
+            {
+                Log($"RecheckAuthorized handler error: {ex.Message}");
+            }
+            return;
+        }
+
         if (!string.Equals(cmdType, "EXIT", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(cmdType, "FORCE_EXIT", StringComparison.OrdinalIgnoreCase))
         {
@@ -1493,6 +1537,55 @@ public sealed class FirebaseAuthSessionService : IDisposable
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
         Log($"Marked session {session.ActiveSessionId} as Exited in RTDB on browser close.");
+    }
+
+    /// <summary>
+    /// Synchronizes live exam restriction state ("Restricted" vs "Active") to RTDB
+    /// so Super Admin and Faculty Admin dashboards immediately reflect active holds and recovery.
+    /// </summary>
+    public async Task<bool> UpdateSessionRestrictionStatusAsync(bool isRestricted, CancellationToken ct = default)
+    {
+        var session = CurrentSession;
+        if (session == null || session.IsOfflineBypass || string.IsNullOrWhiteSpace(session.ActiveSessionId))
+            return false;
+
+        var token = await GetValidIdTokenAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token)) return false;
+
+        var dbBase = Options.DatabaseUrl.TrimEnd('/');
+        var authParam = Uri.EscapeDataString(token);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        string studentKey = FirebaseEmailKeyHelper.ToEmailKey(session.Email);
+
+        var sessionPatch = new
+        {
+            studentUid = session.Uid,
+            assignedFacultyEmail = session.AssignedFacultyEmail,
+            status = isRestricted ? "Restricted" : "Active",
+            lastHeartbeatMs = nowMs
+        };
+
+        var studentPatch = new
+        {
+            examState = isRestricted ? "ALERT" : "ACTIVE",
+            updatedAt = nowMs
+        };
+
+        var t1 = SendJsonAsync(
+            HttpMethod.Patch,
+            $"{dbBase}/sessions/{Uri.EscapeDataString(session.ActiveSessionId)}.json?auth={authParam}",
+            sessionPatch,
+            ct);
+        var t2 = !string.IsNullOrWhiteSpace(studentKey)
+            ? SendJsonAsync(
+                HttpMethod.Patch,
+                $"{dbBase}/students/{Uri.EscapeDataString(studentKey)}.json?auth={authParam}",
+                studentPatch,
+                ct)
+            : Task.FromResult(true);
+
+        await Task.WhenAll(t1, t2).ConfigureAwait(false);
+        return t1.Result && t2.Result;
     }
 
     private async Task<bool> SendJsonAsync(HttpMethod method, string url, object payload, CancellationToken ct)

@@ -36,6 +36,7 @@ public sealed class KeyboardHookManager : IDisposable
     public const uint VK_G = 0x47;
     public const uint VK_Q = 0x51;
     public const uint VK_R = 0x52;
+    public const uint VK_S = 0x53;
     public const uint VK_LWIN = 0x5B;
     public const uint VK_RWIN = 0x5C;
     public const uint VK_APPS = 0x5D;
@@ -169,6 +170,7 @@ public sealed class KeyboardHookManager : IDisposable
 
     public event EventHandler? ExitRequested;
     public event EventHandler? EmergencyForceExitRequested;
+    public event EventHandler<string>? BlockedShortcutAttempted;
 
     public KeyboardHookManager()
     {
@@ -455,6 +457,10 @@ public sealed class KeyboardHookManager : IDisposable
             if (kbd.vkCode == VK_G && isWinDown)
             {
                 try { _gameBarWakeEvent?.Set(); } catch { }
+                if (!isKeyUp && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN))
+                {
+                    NotifyBlockedShortcutAsync("Win+G");
+                }
                 return (IntPtr)1;
             }
 
@@ -482,11 +488,42 @@ public sealed class KeyboardHookManager : IDisposable
                         });
                     }
                 }
+                else if (!isKeyUp && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN))
+                {
+                    string? shortcutLabel = ClassifyNotableShortcut(kbd.vkCode, isCtrlDown, isAltDown, isWinDown, isShiftDown);
+                    if (shortcutLabel != null)
+                    {
+                        NotifyBlockedShortcutAsync(shortcutLabel);
+                    }
+                }
                 return (IntPtr)1;
             }
         }
 
         return CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    private static string? ClassifyNotableShortcut(uint vkCode, bool isCtrlDown, bool isAltDown, bool isWinDown, bool isShiftDown)
+    {
+        if (vkCode == VK_SNAPSHOT) return "PrintScreen";
+        if (isWinDown && isShiftDown && vkCode == VK_S) return "Win+Shift+S";
+        if (isWinDown && vkCode == VK_G) return "Win+G";
+        if (isAltDown && vkCode == VK_TAB) return "Alt+Tab";
+        if (isWinDown && vkCode == VK_TAB) return "Win+Tab";
+        if (isWinDown && vkCode == VK_D) return "Win+D";
+        if (isCtrlDown && isShiftDown && vkCode == VK_ESCAPE) return "Ctrl+Shift+Esc";
+        if (isAltDown && vkCode == VK_F4) return "Alt+F4";
+        return null;
+    }
+
+    private static void NotifyBlockedShortcutAsync(string shortcutLabel)
+    {
+        var inst = _instance;
+        if (inst == null || inst.BlockedShortcutAttempted == null) return;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try { inst.BlockedShortcutAttempted?.Invoke(inst, shortcutLabel); } catch { }
+        });
     }
 
     public static bool ShouldBlockKeystroke(

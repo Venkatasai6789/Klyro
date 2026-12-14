@@ -36,7 +36,10 @@ public sealed class RemoteControlProcessDetector
         "supremo",                         // Supremo Remote Desktop
         "aeroadmin",                       // AeroAdmin
         "tightvnc",
-        "realvnc"
+        "realvnc",
+        "sunshine",
+        "moonlight",
+        "meshagent"
     };
 
     private static readonly HashSet<string> RemoteServiceDaemons = new(StringComparer.OrdinalIgnoreCase)
@@ -51,6 +54,46 @@ public sealed class RemoteControlProcessDetector
     {
         "obs64",
         "obs"
+    };
+
+    /// <summary>
+    /// Dedicated third-party screen recorders — ALWAYS flagged unconditionally whenever running in the
+    /// user session (even if minimized to the system tray or recording headlessly in the background).
+    /// </summary>
+    private static readonly HashSet<string> KnownScreenRecordingApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bdcam",
+        "bandicam",
+        "camtasia",
+        "camrecorder",
+        "sharex",
+        "loom",
+        "screenrec",
+        "movaviscreenrecorder",
+        "flashbackrecorder",
+        "activepresenter",
+        "streamlabs",
+        "xsplit",
+        "xsplit.core",
+        "fraps",
+        "icecreamscreenrecorder"
+    };
+
+    /// <summary>
+    /// Built-in Windows 11 UWP/OS capture hosts that Windows keeps preloaded in the background with a
+    /// hidden 1x1 XAML window even when closed. Flagged immediately whenever they have a visible,
+    /// uncloaked UI window or active recording toolbar (HasVisibleWindow == true), while ignoring
+    /// idle headless OS preloaded instances.
+    /// </summary>
+    private static readonly HashSet<string> WindowsResidentCaptureApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "snippingtool",
+        "screenclippinghost",
+        "gamebar",
+        "gamebarft",
+        "gamebarftserver",
+        "xboxgamingoverlay",
+        "xboxgamingoverlayhost"
     };
 
     private static readonly HashSet<string> DefaultAccessibilityWhitelist = new(StringComparer.OrdinalIgnoreCase)
@@ -102,6 +145,7 @@ public sealed class RemoteControlProcessDetector
             var detectedInteractive = new List<string>();
             var detectedSessionDaemons = new List<string>();
             var detectedSharing = new List<string>();
+            var detectedRecording = new List<string>();
 
             foreach (var proc in running)
             {
@@ -145,6 +189,22 @@ public sealed class RemoteControlProcessDetector
                         detectedSharing.Add(name);
                     }
                 }
+                else if (KnownScreenRecordingApps.Contains(name))
+                {
+                    if (isUserSession)
+                    {
+                        detectedRecording.Add(name);
+                    }
+                }
+                else if (WindowsResidentCaptureApps.Contains(name))
+                {
+                    // Built-in Windows 11 capture apps (e.g., SnippingTool, GameBar) remain alive headlessly
+                    // after closing; only flag when they actually have a visible/uncloaked window or recording bar.
+                    if (isUserSession && proc.HasVisibleWindow)
+                    {
+                        detectedRecording.Add(name);
+                    }
+                }
             }
 
             // 1. Interactive remote tools running in candidate desktop are confirmed violations
@@ -181,7 +241,7 @@ public sealed class RemoteControlProcessDetector
                 };
             }
 
-            // 3. Screen sharing tools
+            // 3. Screen sharing tools (OBS stays ScreenSharing for backward-compatible detector contracts)
             if (detectedSharing.Count > 0)
             {
                 var unique = detectedSharing.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -193,6 +253,23 @@ public sealed class RemoteControlProcessDetector
                     Category = DetectionCategory.ScreenSharing,
                     Classification = EvidenceClassification.ActiveProcess,
                     Details = $"Prohibited screen broadcast or sharing application detected: {names}.",
+                    DetectedProcesses = unique,
+                    Timestamp = DateTimeOffset.UtcNow
+                };
+            }
+
+            // 3b. Dedicated screen recording & capture tools
+            if (detectedRecording.Count > 0)
+            {
+                var unique = detectedRecording.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                string names = string.Join(", ", unique);
+
+                return new RemoteAccessDetectionResult
+                {
+                    Decision = SecurityPolicyDecision.ConfirmedViolation,
+                    Category = DetectionCategory.ScreenRecording,
+                    Classification = EvidenceClassification.ActiveProcess,
+                    Details = $"Prohibited screen recording or capture application detected: {names}.",
                     DetectedProcesses = unique,
                     Timestamp = DateTimeOffset.UtcNow
                 };

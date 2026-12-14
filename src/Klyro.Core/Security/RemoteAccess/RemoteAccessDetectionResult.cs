@@ -9,7 +9,11 @@ public enum DetectionCategory
     WindowsRemoteDesktop,
     RemoteControlSoftware,
     ScreenSharing,
-    VirtualDisplay
+    VirtualDisplay,
+    VirtualMachine,
+    DualScreen,
+    ScreenRecording,
+    StealthOverlay
 }
 
 public enum EvidenceClassification

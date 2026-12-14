@@ -2365,7 +2365,8 @@
                                        TextWrapping="Wrap"
                                        LineHeight="40" />
 
-                            <TextBlock Text="Close any remote desktop or screen-sharing apps to continue."
+                            <TextBlock x:Name="RemoteAccessSubtitleText"
+                                       Text="Close any remote desktop or screen-sharing apps to continue."
                                        FontSize="14.5"
                                        FontWeight="Normal"
                                        CharacterSpacing="0"
@@ -2406,17 +2407,17 @@
                                     <StackPanel Padding="18,14" Spacing="11">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <TextBlock Text="1" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Width="14" VerticalAlignment="Center" />
-                                            <TextBlock Text="Close AnyDesk, TeamViewer, or Remote Desktop." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="RemoteAccessStep1Text" Text="Close AnyDesk, TeamViewer, or Remote Desktop." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Border Height="1" Background="{ThemeResource LineBorderBrush}" />
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <TextBlock Text="2" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Width="14" VerticalAlignment="Center" />
-                                            <TextBlock Text="End any active screen-sharing session." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="RemoteAccessStep2Text" Text="End any active screen-sharing session." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Border Height="1" Background="{ThemeResource LineBorderBrush}" />
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <TextBlock Text="3" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Width="14" VerticalAlignment="Center" />
-                                            <TextBlock Text="Select Check Again to re-verify your device." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="RemoteAccessStep3Text" Text="Select Check Again to re-verify your device." FontSize="13" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </StackPanel>
                                 </StackPanel>

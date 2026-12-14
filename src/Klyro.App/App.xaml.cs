@@ -113,6 +113,13 @@ public partial class App : Application
         }
         catch { }
 
+        // Immediately disarm exam evidence capture (wipes any volatile RAM retry queue)
+        try
+        {
+            Klyro.Core.Authentication.FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(false);
+        }
+        catch { }
+
         // Immediately stop background Firebase token refresh (3-hour guard) and mark active RTDB session Exited
         try
         {

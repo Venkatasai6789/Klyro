@@ -1,6 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
@@ -11,6 +13,13 @@ using Klyro.Core.Persistence;
 using Klyro.Core.Security;
 
 namespace Klyro_App;
+
+public sealed class ExternalFocusLostEventArgs : EventArgs
+{
+    public string ProcessName { get; init; } = "Unknown";
+    public string WindowTitle { get; init; } = string.Empty;
+    public int ProcessId { get; init; }
+}
 
 /// <summary>
 /// The application window hosting Klyro in locked full-screen or startup presentation mode.
@@ -31,9 +40,19 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool BringWindowToTop(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
     public static MainWindow? CurrentInstance { get; private set; }
 
     public event EventHandler<WindowActivatedEventArgs>? WindowActivated;
+    public event EventHandler<ExternalFocusLostEventArgs>? ExternalFocusLost;
 
     private readonly OnboardingStateStore _onboardingStore = new();
     private readonly KeyboardHookManager _keyboardHook = new();
@@ -345,11 +364,31 @@ public sealed partial class MainWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
+            // During an active exam, inspect whether an external non-Klyro app stole foreground
+            // and raise ExternalFocusLost BEFORE restoring focus so silent proof captures the offending app.
+            bool captureBriefExternalWindow = false;
+            if (RootFrame.Content is MainPage activeMainPage && !activeMainPage.IsAuthorizedToExit)
+            {
+                var externalInfo = TryInspectExternalForegroundWindow();
+                if (externalInfo != null)
+                {
+                    captureBriefExternalWindow = true;
+                    try { ExternalFocusLost?.Invoke(this, externalInfo); } catch { }
+                }
+            }
+
             // Security lockdown: prevent backgrounding or minimizing caused by gestures or external prompts
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, async () =>
             {
                 try
                 {
+                    if (captureBriefExternalWindow)
+                    {
+                        // Give off-thread BitBlt (~35ms) a brief 120ms window to capture the offending external window
+                        // cleanly before Klyro reclaims locked fullscreen focus.
+                        await Task.Delay(120);
+                    }
+
                     var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
                     if (hWnd != IntPtr.Zero)
                     {
@@ -377,6 +416,50 @@ public sealed partial class MainWindow : Window
                     ConfigureFullScreenExamMode();
                 });
             }
+        }
+    }
+
+    private static ExternalFocusLostEventArgs? TryInspectExternalForegroundWindow()
+    {
+        try
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return null;
+
+            GetWindowThreadProcessId(fg, out uint pid);
+            if (pid == 0 || pid == (uint)Environment.ProcessId) return null;
+
+            string procName = "ExternalApp";
+            try
+            {
+                using var proc = Process.GetProcessById((int)pid);
+                procName = proc.ProcessName;
+            }
+            catch { }
+
+            var sb = new StringBuilder(256);
+            int len = GetWindowText(fg, sb, sb.Capacity);
+            string title = len > 0 ? sb.ToString().Trim() : string.Empty;
+
+            // Ignore benign Windows system/WebView2 child helpers
+            if (procName.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase) ||
+                procName.Equals("Klyro.App", StringComparison.OrdinalIgnoreCase) ||
+                procName.Equals("LockApp", StringComparison.OrdinalIgnoreCase) ||
+                (procName.Equals("ShellExperienceHost", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(title)))
+            {
+                return null;
+            }
+
+            return new ExternalFocusLostEventArgs
+            {
+                ProcessName = procName,
+                WindowTitle = title,
+                ProcessId = (int)pid
+            };
+        }
+        catch
+        {
+            return null;
         }
     }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -72,6 +73,37 @@ public sealed partial class MainPage : Page
     private int _profileAvatarSeq;
     private IReadOnlyList<AllowedOriginEntry> _activeOriginEntries = Array.Empty<AllowedOriginEntry>();
     private string? _pendingExamLaunchUrl;
+    private readonly object _shortcutBurstLock = new();
+    private readonly Queue<DateTimeOffset> _escapeShortcutTimestamps = new();
+    private CancellationTokenSource? _clipboardMonitorCts;
+    private uint _lastClipboardSequenceNumber;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseClipboard();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsClipboardFormatAvailable(uint format);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetClipboardData(uint uFormat);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GlobalLock(IntPtr hMem);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(IntPtr hMem);
+
+    private const uint CF_UNICODETEXT = 13;
 
     public bool IsAuthorizedToExit { get; set; }
 
@@ -81,12 +113,17 @@ public sealed partial class MainPage : Page
         KeyDown += MainPage_KeyDown;
         KlyroThemeManager.ThemeChanged += OnThemeChanged;
         FirebaseAuthSessionService.Shared.AllowedOriginsUpdated += OnAllowedOriginsUpdated;
+        FirebaseAuthSessionService.Shared.RecheckAuthorized += OnAdminRecheckAuthorized;
+        FirebaseIncidentEvidenceService.Shared.StatusLogged += OnEvidenceServiceStatusLogged;
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
+        DisarmExamEvidenceMonitoring();
         KlyroThemeManager.ThemeChanged -= OnThemeChanged;
         FirebaseAuthSessionService.Shared.AllowedOriginsUpdated -= OnAllowedOriginsUpdated;
+        FirebaseAuthSessionService.Shared.RecheckAuthorized -= OnAdminRecheckAuthorized;
+        FirebaseIncidentEvidenceService.Shared.StatusLogged -= OnEvidenceServiceStatusLogged;
         CloseActiveOAuthPopup();
     }
 
@@ -307,6 +344,8 @@ public sealed partial class MainPage : Page
             {
                 _keyboardHook = MainWindow.CurrentInstance.KeyboardHook;
                 MainWindow.CurrentInstance.ReassertBrowserInputLockdown();
+                MainWindow.CurrentInstance.ExternalFocusLost -= OnExternalFocusLost;
+                MainWindow.CurrentInstance.ExternalFocusLost += OnExternalFocusLost;
             }
             else
             {
@@ -319,6 +358,12 @@ public sealed partial class MainPage : Page
                     App.ExitCompletely();
                 };
                 _keyboardHook.InstallHook();
+            }
+
+            if (_keyboardHook != null)
+            {
+                _keyboardHook.BlockedShortcutAttempted -= OnBlockedShortcutAttempted;
+                _keyboardHook.BlockedShortcutAttempted += OnBlockedShortcutAttempted;
             }
 
             // 4. Initialize Persistence & Recovery
@@ -362,6 +407,7 @@ public sealed partial class MainPage : Page
             _tabWorkerManager.WifiPortalWorker.InternetRestored += (s, ev) =>
             {
                 _ = FirebaseAuthSessionService.Shared.TriggerOriginSyncAsync("Network recovered");
+                _ = FirebaseIncidentEvidenceService.Shared.FlushPendingQueueAsync();
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     KeepRecoveryActiveInBackground();
@@ -376,21 +422,31 @@ public sealed partial class MainPage : Page
             _tabWorkerManager.StartAll();
             BootLog("Multi-threaded tab workers started on dedicated threads.");
 
-            // 5.7 Initialize Multi-Threaded Security Watchdog
+            // 5.7 Initialize Multi-Threaded Security Watchdog (Proof-First Capture + Preserved Restriction Hold)
             _securityWatchdog = new SecurityWatchdog(_config.Security, _auditLogger);
             _securityWatchdog.ViolationDetected += (s, violation) =>
             {
-                DispatcherQueue.TryEnqueue(() =>
+                // Prohibited background tools (Discord, Wireshark, CheatEngine, Fiddler, etc.):
+                // capture silent forensic proof without revealing capture activity to the student.
+                if (string.Equals(violation.Rule, "ProhibitedProcess", StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowNotice($"Security warning: {violation.Details}", InfoBarSeverity.Warning);
-                });
+                    _ = CaptureAndSubmitSilentEvidenceAsync(
+                        malpracticeCategory: "RemoteControl",
+                        issueType: "Prohibited App",
+                        signalLabel: $"Process Guard · {violation.Target}",
+                        detectedProcess: violation.Target,
+                        captureLabel: $"Desktop Capture · Background Process ({violation.Target})",
+                        captureDetail: violation.Details,
+                        actionTaken: "Silent evidence capture (uninterrupted)",
+                        priority: 2);
+                }
             };
             _securityWatchdog.RemoteAccessViolationDetected += (s, detectionResult) =>
             {
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    HandleRuntimeRemoteAccessViolation(detectionResult);
-                });
+                // PROOF-FIRST ARCHITECTURE:
+                // Capture clean OS desktop proof (Monitor 1 + Monitor 2, including floating "Stop sharing" bars,
+                // OBS toolbars, AnyDesk panels, yellow capture outlines) BEFORE showing SecurityRestrictionOverlay!
+                _ = HandleRuntimeViolationProofFirstAsync(detectionResult);
             };
             _securityWatchdog.Start();
             BootLog("Multi-threaded security watchdog started on dedicated thread.");
@@ -406,7 +462,10 @@ public sealed partial class MainPage : Page
 
             // 7. Execute Pre-flight Checks
             await RunPreflightValidationAsync();
-            BootLog("All subsystems initialized. Preflight complete. Application ready.");
+
+            // 8. Arm active-exam forensic screenshot evidence pipeline ONLY now (never during LaunchPage preflight!)
+            ArmExamEvidenceMonitoring();
+            BootLog("All subsystems initialized. Preflight complete. Active exam evidence monitoring armed.");
 
             var cmdArgs = Environment.GetCommandLineArgs();
             if (cmdArgs.Any(a => a.Equals("--simulate-restricted", StringComparison.OrdinalIgnoreCase)))
@@ -806,6 +865,7 @@ public sealed partial class MainPage : Page
                         if (previousState != NetworkState.ONLINE)
                         {
                             _ = FirebaseAuthSessionService.Shared.TriggerOriginSyncAsync("Network recovered");
+                            _ = FirebaseIncidentEvidenceService.Shared.FlushPendingQueueAsync();
                         }
 
                         // If recovery popup is currently visible, verify and smoothly minimize to background
@@ -2541,6 +2601,7 @@ public sealed partial class MainPage : Page
     public void PrepareForRemoteExit()
     {
         IsAuthorizedToExit = true;
+        DisarmExamEvidenceMonitoring();
         try { PinModalOverlay.Visibility = Visibility.Collapsed; } catch { }
         try { CloseActiveOAuthPopup(); } catch { }
         try { _auditLogger?.Log(EventType.EXAM_COMPLETED, "REMOTE_EXIT", "Session terminated remotely by Klyro Admin."); } catch { }
@@ -2634,6 +2695,7 @@ public sealed partial class MainPage : Page
         if (isAuthorized)
         {
             IsAuthorizedToExit = true;
+            DisarmExamEvidenceMonitoring();
 
             // 1. Immediately dismiss overlays to unblock screen visually
             PinModalOverlay.Visibility = Visibility.Collapsed;
@@ -2831,6 +2893,7 @@ public sealed partial class MainPage : Page
             _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate signed out. Cached profile and shared WebView2 Google cookies cleared.");
 
             // Stop assessment workers before returning to LaunchPage (MainWindow retains global lockdown until exit)
+            DisarmExamEvidenceMonitoring();
             try { _tabWorkerManager?.StopAll(); } catch { }
             try { _tabWorkerManager?.Dispose(); } catch { }
             try { _securityWatchdog?.Stop(); } catch { }
@@ -2928,6 +2991,403 @@ public sealed partial class MainPage : Page
     }
 
     // ═══════════════════════════════════════════════════════════
+    // Active Exam Forensic Evidence Monitoring (Zero Preflight Capture)
+    // ═══════════════════════════════════════════════════════════
+
+    private void OnEvidenceServiceStatusLogged(object? sender, string message)
+    {
+        PageLog($"[Evidence] {message}");
+    }
+
+    private void ArmExamEvidenceMonitoring()
+    {
+        FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(true);
+        StartClipboardInjectionMonitor();
+    }
+
+    private void DisarmExamEvidenceMonitoring()
+    {
+        FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(false);
+        StopClipboardInjectionMonitor();
+
+        try
+        {
+            if (_keyboardHook != null)
+            {
+                _keyboardHook.BlockedShortcutAttempted -= OnBlockedShortcutAttempted;
+            }
+        }
+        catch { }
+
+        try
+        {
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.ExternalFocusLost -= OnExternalFocusLost;
+            }
+        }
+        catch { }
+    }
+
+    private void StartClipboardInjectionMonitor()
+    {
+        StopClipboardInjectionMonitor();
+        if (!OperatingSystem.IsWindows()) return;
+
+        try { _lastClipboardSequenceNumber = GetClipboardSequenceNumber(); } catch { _lastClipboardSequenceNumber = 0; }
+
+        var cts = new CancellationTokenSource();
+        _clipboardMonitorCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(2500));
+                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                {
+                    if (!FirebaseIncidentEvidenceService.Shared.IsExamCaptureArmed) continue;
+
+                    uint seq = GetClipboardSequenceNumber();
+                    if (seq == 0 || seq == _lastClipboardSequenceNumber) continue;
+                    _lastClipboardSequenceNumber = seq;
+
+                    int charLength = TryMeasureClipboardTextLength();
+                    if (charLength >= 150)
+                    {
+                        await CaptureAndSubmitSilentEvidenceAsync(
+                            malpracticeCategory: "ClipboardInjection",
+                            issueType: "Clipboard Injection",
+                            signalLabel: $"Clipboard Guard · {charLength} chars detected",
+                            detectedProcess: "Windows Clipboard",
+                            captureLabel: "Desktop Capture · External Clipboard Injection",
+                            captureDetail: $"External clipboard text mutation ({charLength} characters) detected while exam clipboard restrictions were active.",
+                            actionTaken: "Silent evidence capture (uninterrupted)",
+                            priority: 2).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, cts.Token);
+    }
+
+    private void StopClipboardInjectionMonitor()
+    {
+        var cts = Interlocked.Exchange(ref _clipboardMonitorCts, null);
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch { }
+            try { cts.Dispose(); } catch { }
+        }
+    }
+
+    private static int TryMeasureClipboardTextLength()
+    {
+        try
+        {
+            if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return 0;
+            if (!OpenClipboard(IntPtr.Zero)) return 0;
+            try
+            {
+                IntPtr handle = GetClipboardData(CF_UNICODETEXT);
+                if (handle == IntPtr.Zero) return 0;
+                IntPtr ptr = GlobalLock(handle);
+                if (ptr == IntPtr.Zero) return 0;
+                try
+                {
+                    // Only inspect length — never log, store, or transmit raw clipboard contents
+                    string? text = Marshal.PtrToStringUni(ptr);
+                    return string.IsNullOrWhiteSpace(text) ? 0 : text.Trim().Length;
+                }
+                finally
+                {
+                    GlobalUnlock(handle);
+                }
+            }
+            finally
+            {
+                CloseClipboard();
+            }
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private void OnBlockedShortcutAttempted(object? sender, string shortcutLabel)
+    {
+        if (!FirebaseIncidentEvidenceService.Shared.IsExamCaptureArmed || IsAuthorizedToExit) return;
+
+        bool isImmediateCaptureKey =
+            shortcutLabel.Equals("PrintScreen", StringComparison.OrdinalIgnoreCase) ||
+            shortcutLabel.Equals("Win+Shift+S", StringComparison.OrdinalIgnoreCase) ||
+            shortcutLabel.Equals("Win+G", StringComparison.OrdinalIgnoreCase);
+
+        if (isImmediateCaptureKey)
+        {
+            _ = CaptureAndSubmitSilentEvidenceAsync(
+                malpracticeCategory: "ShortcutAbuse",
+                issueType: "Blocked Shortcut",
+                signalLabel: $"Shortcut Guard · {shortcutLabel}",
+                detectedProcess: $"Hotkey ({shortcutLabel})",
+                captureLabel: $"Desktop Capture · Screen Capture Hotkey ({shortcutLabel})",
+                captureDetail: $"Candidate pressed blocked screen-capture hotkey '{shortcutLabel}' during active exam.",
+                actionTaken: "Hotkey blocked · Silent capture",
+                priority: 2);
+            return;
+        }
+
+        // For escape/task-switch hotkeys (Alt+Tab, Win+Tab, Win+D, Ctrl+Shift+Esc, Alt+F4),
+        // capture silently when attempted 3+ times within 15 seconds (avoids accidental single-tap noise).
+        bool burstTriggered = false;
+        int burstCount = 0;
+        var now = DateTimeOffset.UtcNow;
+        lock (_shortcutBurstLock)
+        {
+            _escapeShortcutTimestamps.Enqueue(now);
+            while (_escapeShortcutTimestamps.Count > 0 && (now - _escapeShortcutTimestamps.Peek()) > TimeSpan.FromSeconds(15))
+            {
+                _escapeShortcutTimestamps.Dequeue();
+            }
+            burstCount = _escapeShortcutTimestamps.Count;
+            if (burstCount >= 3)
+            {
+                burstTriggered = true;
+                _escapeShortcutTimestamps.Clear();
+            }
+        }
+
+        if (burstTriggered)
+        {
+            _ = CaptureAndSubmitSilentEvidenceAsync(
+                malpracticeCategory: "ShortcutAbuse",
+                issueType: "Blocked Shortcut",
+                signalLabel: $"Shortcut Guard · Repeated {shortcutLabel} ({burstCount}x/15s)",
+                detectedProcess: $"Hotkey ({shortcutLabel})",
+                captureLabel: $"Desktop Capture · Repeated Escape Shortcut ({shortcutLabel})",
+                captureDetail: $"Candidate attempted blocked system switch shortcut '{shortcutLabel}' {burstCount} times within 15 seconds.",
+                actionTaken: "Hotkeys blocked · Silent capture",
+                priority: 2);
+        }
+    }
+
+    private void OnExternalFocusLost(object? sender, ExternalFocusLostEventArgs e)
+    {
+        if (!FirebaseIncidentEvidenceService.Shared.IsExamCaptureArmed || IsAuthorizedToExit) return;
+
+        string targetLabel = string.IsNullOrWhiteSpace(e.WindowTitle)
+            ? e.ProcessName
+            : $"{e.ProcessName} ({e.WindowTitle})";
+
+        _ = CaptureAndSubmitSilentEvidenceAsync(
+            malpracticeCategory: "FocusLoss",
+            issueType: "Focus Switch",
+            signalLabel: $"Window Focus · {e.ProcessName}",
+            detectedProcess: targetLabel,
+            captureLabel: $"Desktop Capture · External Window Focus ({e.ProcessName})",
+            captureDetail: $"External application '{targetLabel}' briefly took desktop focus during locked exam before Klyro reclaimed fullscreen.",
+            actionTaken: "Focus reclaimed · Silent capture",
+            priority: 2);
+    }
+
+    private async Task HandleRuntimeViolationProofFirstAsync(RemoteAccessDetectionResult detectionResult)
+    {
+        try
+        {
+            var (malpracticeCategory, issueType, signalLabel, captureLabel) = MapDetectionToAdminMetadata(detectionResult);
+
+            // 1. Capture clean multi-monitor desktop proof FIRST (while SecurityRestrictionOverlay is STILL collapsed!)
+            //    so the screenshot captures the real evidence (floating "Stop sharing" bar, yellow border,
+            //    OBS/AnyDesk UI, Monitor 2 screen) and NEVER Klyro's own violation popup.
+            CapturedEvidenceFrame? capturedFrame = null;
+            if (FirebaseIncidentEvidenceService.Shared.CanCaptureNow(malpracticeCategory))
+            {
+                capturedFrame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync().ConfigureAwait(false);
+            }
+
+            // 2. Immediately enforce Klyro's existing active-exam restriction hold (without mentioning screenshots)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                HandleRuntimeRemoteAccessViolation(detectionResult);
+            });
+
+            // 3. Upload Firestore-first Base64 JPEG snapshot + RTDB incident & Restricted status in background
+            string detectedProcess = detectionResult.DetectedProcesses.Count > 0
+                ? string.Join(", ", detectionResult.DetectedProcesses)
+                : (!string.IsNullOrWhiteSpace(detectionResult.ClientName) ? detectionResult.ClientName : issueType);
+
+            var request = new IncidentEvidenceRequest
+            {
+                MalpracticeCategory = malpracticeCategory,
+                IssueType = issueType,
+                SignalLabel = signalLabel,
+                DetectedProcess = detectedProcess,
+                CaptureLabel = capturedFrame is { DisplayCount: > 1 }
+                    ? $"Dual Display Proof · {capturedFrame.DisplayCount} Monitors ({issueType})"
+                    : captureLabel,
+                CaptureDetail = detectionResult.Details,
+                ActionTaken = "Exam view restricted until resolved",
+                RestrictExamSession = true,
+                Priority = 1,
+                Frame = capturedFrame
+            };
+
+            if (capturedFrame != null || FirebaseIncidentEvidenceService.Shared.CanCaptureNow(malpracticeCategory))
+            {
+                await FirebaseIncidentEvidenceService.Shared.SubmitEvidenceAsync(request).ConfigureAwait(false);
+            }
+            else
+            {
+                // Even if within screenshot cooldown, ensure RTDB session status flips to Restricted
+                await FirebaseAuthSessionService.Shared.UpdateSessionRestrictionStatusAsync(isRestricted: true).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"HandleRuntimeViolationProofFirstAsync error: {ex.Message}");
+            DispatcherQueue.TryEnqueue(() => HandleRuntimeRemoteAccessViolation(detectionResult));
+        }
+    }
+
+    private async Task CaptureAndSubmitSilentEvidenceAsync(
+        string malpracticeCategory,
+        string issueType,
+        string signalLabel,
+        string detectedProcess,
+        string captureLabel,
+        string captureDetail,
+        string actionTaken,
+        int priority)
+    {
+        try
+        {
+            if (!FirebaseIncidentEvidenceService.Shared.CanCaptureNow(malpracticeCategory))
+                return;
+
+            var frame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync().ConfigureAwait(false);
+            if (frame == null) return;
+
+            var request = new IncidentEvidenceRequest
+            {
+                MalpracticeCategory = malpracticeCategory,
+                IssueType = issueType,
+                SignalLabel = signalLabel,
+                DetectedProcess = detectedProcess,
+                CaptureLabel = frame.DisplayCount > 1
+                    ? $"Dual Display Capture · {issueType}"
+                    : captureLabel,
+                CaptureDetail = captureDetail,
+                ActionTaken = actionTaken,
+                RestrictExamSession = false,
+                Priority = priority,
+                Frame = frame
+            };
+
+            await FirebaseIncidentEvidenceService.Shared.SubmitEvidenceAsync(request).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"Silent evidence capture note ({malpracticeCategory}): {ex.Message}");
+        }
+    }
+
+    private static (string Category, string IssueType, string SignalLabel, string CaptureLabel) MapDetectionToAdminMetadata(
+        RemoteAccessDetectionResult detectionResult)
+    {
+        bool isObsProcess = detectionResult.DetectedProcesses.Any(p =>
+            p.Equals("obs64", StringComparison.OrdinalIgnoreCase) ||
+            p.Equals("obs", StringComparison.OrdinalIgnoreCase));
+
+        if (detectionResult.Category == DetectionCategory.ScreenRecording ||
+            (detectionResult.Category == DetectionCategory.ScreenSharing && isObsProcess))
+        {
+            string proc = detectionResult.DetectedProcesses.FirstOrDefault() ?? "Recorder";
+            return (
+                "ScreenRecording",
+                "Screen Recording",
+                $"Process Guard · {proc}",
+                $"Desktop Proof · Screen Recording ({proc})");
+        }
+
+        return detectionResult.Category switch
+        {
+            DetectionCategory.DualScreen => (
+                "DualScreen",
+                "Dual Screen",
+                $"Display Guard · {detectionResult.ClientName ?? "Multi-Monitor"}",
+                "Dual Display Proof · Monitor 1 & Monitor 2"),
+
+            DetectionCategory.ScreenSharing => (
+                "ScreenSharing",
+                "Screen Sharing",
+                $"Window Guard · {detectionResult.DetectedProcesses.FirstOrDefault() ?? "Screen Share"}",
+                "Desktop Proof · Active Screen Sharing Indicator"),
+
+            DetectionCategory.StealthOverlay => (
+                "StealthOverlay",
+                "Stealth Overlay",
+                $"Overlay Guard · {detectionResult.DetectedProcesses.FirstOrDefault() ?? "Capture-Exempt Window"}",
+                "Desktop Proof · Capture-Exempt Overlay Detected"),
+
+            DetectionCategory.VirtualMachine => (
+                "VirtualMachine",
+                "Virtual Machine",
+                $"Hypervisor Guard · {detectionResult.ClientName ?? "VM Guest"}",
+                "Desktop Proof · Virtual Machine Environment"),
+
+            _ => (
+                "RemoteControl",
+                "Remote Control",
+                $"Remote Guard · {detectionResult.DetectedProcesses.FirstOrDefault() ?? detectionResult.ClientName ?? "RDP"}",
+                "Desktop Proof · Remote Access Tool")
+        };
+    }
+
+    private void OnAdminRecheckAuthorized(object? sender, string reason)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (SecurityRestrictionOverlay.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            var check = _securityWatchdog?.CheckImmediateCompliance();
+            if (check != null && check.IsViolation)
+            {
+                ShowNotice($"Administrator authorized re-check, but a restriction is still active: {check.Details}", InfoBarSeverity.Warning);
+                return;
+            }
+
+            ResumeFromSecurityRestriction("AdminRecheckAuthorized");
+        });
+    }
+
+    private void ResumeFromSecurityRestriction(string resolutionReason)
+    {
+        if (_activeIncident != null)
+        {
+            IncidentManager.Instance.ResolveIncident(_activeIncident.IncidentId, resolutionReason);
+        }
+
+        SecurityRestrictionOverlay.Visibility = Visibility.Collapsed;
+        if (_isExamWebViewInitialized)
+        {
+            ExamWebView.Visibility = Visibility.Visible;
+        }
+        if (_examStateMachine != null && _examStateMachine.CurrentState == ExamState.RESTRICTED)
+        {
+            _examStateMachine.TransitionTo(ExamState.ACTIVE);
+            ShowNotice("Security verification passed. Examination resumed.", InfoBarSeverity.Success);
+            _auditLogger?.Log(EventType.EXAM_RESUMED, "RESUMED_AFTER_RESTRICTION", $"Security recheck passed ({resolutionReason}); active exam resumed.", examId: _config.Exam.ContestId);
+        }
+
+        _ = FirebaseAuthSessionService.Shared.UpdateSessionRestrictionStatusAsync(isRestricted: false);
+    }
+
+    // ═══════════════════════════════════════════════════════════
     // Runtime Remote Access Enforcement & Security Restriction
     // ═══════════════════════════════════════════════════════════
 
@@ -2995,27 +3455,12 @@ public sealed partial class MainPage : Page
         var check = _securityWatchdog?.CheckImmediateCompliance();
         if (check != null && check.IsViolation)
         {
-            ShowNotice($"Security violation still active: {check.Details}. Please disconnect remote access before rechecking.", InfoBarSeverity.Error);
+            ShowNotice($"Security violation still active: {check.Details}. Please resolve it before rechecking.", InfoBarSeverity.Error);
             return;
         }
 
         // Environment is clear
-        if (_activeIncident != null)
-        {
-            IncidentManager.Instance.ResolveIncident(_activeIncident.IncidentId, "CandidateRecheckCleared");
-        }
-
-        SecurityRestrictionOverlay.Visibility = Visibility.Collapsed;
-        if (_isExamWebViewInitialized)
-        {
-            ExamWebView.Visibility = Visibility.Visible;
-        }
-        if (_examStateMachine != null && _examStateMachine.CurrentState == ExamState.RESTRICTED)
-        {
-            _examStateMachine.TransitionTo(ExamState.ACTIVE);
-            ShowNotice("Security verification passed. Examination resumed.", InfoBarSeverity.Success);
-            _auditLogger?.Log(EventType.EXAM_RESUMED, "RESUMED_AFTER_RESTRICTION", "Security recheck passed; active exam resumed.", examId: _config.Exam.ContestId);
-        }
+        ResumeFromSecurityRestriction("CandidateRecheckCleared");
     }
 
     private void RestrictionGetHelpButton_Click(object sender, RoutedEventArgs e)

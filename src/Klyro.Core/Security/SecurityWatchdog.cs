@@ -85,11 +85,7 @@ public sealed class SecurityWatchdog : IDisposable
         }
         else
         {
-            var sessionDetector = new RemoteSessionDetector(allowDisconnectedSessions: securityOptions?.AllowDisconnectedSessions ?? false);
-            var processDetector = new RemoteControlProcessDetector(
-                additionalBlocked: securityOptions?.BlockedProcesses,
-                accessibilityWhitelist: securityOptions?.PermittedAccessibilityApps);
-            _policyEvaluator = new SecurityPolicyEvaluator(sessionDetector, processDetector);
+            _policyEvaluator = SecurityPolicyEvaluator.CreateForRuntime(securityOptions);
         }
     }
 

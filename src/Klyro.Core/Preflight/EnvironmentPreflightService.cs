@@ -66,11 +66,7 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
         _config = config;
         _probe = probe ?? new ConnectivityProbe();
         _auditLogger = auditLogger;
-        _securityEvaluator = securityEvaluator ?? new SecurityPolicyEvaluator(
-            new RemoteSessionDetector(allowDisconnectedSessions: config?.Security?.AllowDisconnectedSessions ?? false),
-            new RemoteControlProcessDetector(
-                additionalBlocked: config?.Security?.BlockedProcesses,
-                accessibilityWhitelist: config?.Security?.PermittedAccessibilityApps));
+        _securityEvaluator = securityEvaluator ?? SecurityPolicyEvaluator.CreateForRuntime(config?.Security);
         InitializeItems();
     }
 
@@ -553,6 +549,29 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
     {
         try
         {
+            if (Environment.GetCommandLineArgs().Any(a => a.Equals("--simulate-vm", StringComparison.OrdinalIgnoreCase)))
+            {
+                var simulatedVm = new RemoteAccessDetectionResult
+                {
+                    Category = DetectionCategory.VirtualMachine,
+                    Classification = EvidenceClassification.ActiveRemoteSession,
+                    Decision = SecurityPolicyDecision.ConfirmedViolation,
+                    ClientName = "VirtualBox",
+                    Details = "Virtual machine environment detected (Oracle VirtualBox). Assessments must run directly on a physical Windows workstation.",
+                    Timestamp = DateTimeOffset.UtcNow
+                };
+                LastSecurityResult = simulatedVm;
+
+                return new PreflightItemProgress
+                {
+                    Id = PreflightCheckId.SecureEnvironment,
+                    Title = "Secure environment",
+                    Subtitle = "Virtual machine detected",
+                    State = PreflightCheckState.Failed,
+                    DiagnosticDetails = simulatedVm.Details
+                };
+            }
+
             if (Environment.GetCommandLineArgs().Any(a => a.Equals("--simulate-remote", StringComparison.OrdinalIgnoreCase) ||
                                                           a.Equals("--remote-access-detected", StringComparison.OrdinalIgnoreCase)))
             {
@@ -584,9 +603,13 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
             {
                 string subtitle = complianceResult.Category switch
                 {
+                    DetectionCategory.VirtualMachine => "Virtual machine detected",
                     DetectionCategory.WindowsRemoteDesktop => "Remote desktop detected",
                     DetectionCategory.RemoteControlSoftware => "Remote access detected",
                     DetectionCategory.ScreenSharing => "Screen sharing detected",
+                    DetectionCategory.ScreenRecording => "Screen recording detected",
+                    DetectionCategory.DualScreen => "Multiple displays detected",
+                    DetectionCategory.StealthOverlay => "Stealth overlay detected",
                     _ => "Security violation detected"
                 };
 

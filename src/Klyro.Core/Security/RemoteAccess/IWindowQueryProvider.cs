@@ -34,6 +34,11 @@ public sealed class SystemWindowQueryProvider : IWindowQueryProvider
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+    private const int DWMWA_CLOAKED = 14;
+
     public IReadOnlyList<WindowInfo> GetTopLevelWindows()
     {
         var windows = new List<WindowInfo>();
@@ -45,6 +50,10 @@ public sealed class SystemWindowQueryProvider : IWindowQueryProvider
                 {
                     if (IsWindowVisible(hWnd))
                     {
+                        if (DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                        {
+                            return true;
+                        }
                         var titleBuilder = new StringBuilder(512);
                         GetWindowTextW(hWnd, titleBuilder, 512);
                         string title = titleBuilder.ToString();
