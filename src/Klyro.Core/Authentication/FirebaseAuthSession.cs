@@ -25,7 +25,11 @@ public sealed class FirebaseAuthSession
     public string StudentRecordId { get; set; } = string.Empty;
     public string AssignedFacultyEmail { get; set; } = string.Empty;
     public string AssignedFacultyName { get; set; } = string.Empty;
+    public bool InheritDefaultOrigins { get; set; } = true;
     public List<string> AllowedOrigins { get; set; } = new();
+    public long GlobalRulesUpdatedAtMs { get; set; }
+    public long FacultyUpdatedAtMs { get; set; }
+    public bool HasResolvedOriginPolicy { get; set; }
 
     public string ActiveSessionId { get; set; } = string.Empty;
     public string TotpSecret { get; set; } = string.Empty;
@@ -33,6 +37,28 @@ public sealed class FirebaseAuthSession
 
     public bool HasValidIdToken =>
         !string.IsNullOrWhiteSpace(IdToken) && ExpiresAtUtc > DateTime.UtcNow.AddSeconds(30);
+}
+
+/// <summary>
+/// Result of resolving the active student's allowed exam websites (strictly in-memory per browser run).
+/// </summary>
+public sealed class SessionOriginPolicyResult
+{
+    public IReadOnlyList<string> EffectiveOrigins { get; init; } = Array.Empty<string>();
+    public string Source { get; init; } = "BuiltInDefaults";
+    public bool UsedFallback { get; init; }
+    public string FacultyEmail { get; init; } = string.Empty;
+    public bool InheritDefaultOrigins { get; init; } = true;
+    public long GlobalUpdatedAtMs { get; init; }
+    public long FacultyUpdatedAtMs { get; init; }
+}
+
+public sealed class AllowedOriginsUpdatedEventArgs : EventArgs
+{
+    public IReadOnlyList<string> EffectiveOrigins { get; init; } = Array.Empty<string>();
+    public string Reason { get; init; } = "Allowed websites updated by administrator";
+    public string Source { get; init; } = "FirebaseLive";
+    public bool UsedFallback { get; init; }
 }
 
 /// <summary>

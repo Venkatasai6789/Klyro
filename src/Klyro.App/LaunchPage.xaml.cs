@@ -3051,7 +3051,7 @@ public sealed partial class LaunchPage : Page
                 return "Connected";
 
             case PreflightCheckId.AssessmentService:
-                return "Portal reachable";
+                return !string.IsNullOrWhiteSpace(item.Subtitle) ? item.Subtitle : "Portal reachable";
 
             case PreflightCheckId.SecureEnvironment:
                 return "No conflicts found";
@@ -3243,6 +3243,26 @@ public sealed partial class LaunchPage : Page
                     statusText.Visibility = Visibility.Collapsed;
                 }
                 segment.Background = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                break;
+
+            case PreflightCheckState.Warning:
+                cardBorder.Background = KlyroThemeManager.ResolveBrush("WarningSurfaceBrush");
+                cardBorder.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
+                iconTile.Opacity = 1.0;
+                iconTile.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
+                titleText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+                subtitleText.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+
+                progressRing.IsActive = false;
+                progressRing.Visibility = Visibility.Collapsed;
+                waitingIcon.Visibility = Visibility.Collapsed;
+                failedIcon.Visibility = Visibility.Collapsed;
+                passedIcon.Visibility = Visibility.Visible;
+
+                statusText.Text = "Ready";
+                statusText.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+                statusText.Visibility = Visibility.Visible;
+                segment.Background = KlyroThemeManager.ResolveBrush("WarningBrush");
                 break;
 
             case PreflightCheckState.Failed:

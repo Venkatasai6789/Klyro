@@ -1201,56 +1201,38 @@
                         </Grid>
                     </Border>
 
-                    <!-- 4. Allowed Websites Portal Tiles (Logo + Website Name Only) -->
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="16"
+                    <!-- 4. Dynamic Allowed Websites Portal Tiles (Synced from Super Admin + Faculty Policy) -->
+                    <StackPanel x:Name="DynamicOriginTilesContainer"
+                                Spacing="14"
                                 HorizontalAlignment="Center"
-                                Margin="0,36,0,0">
-                        <!-- CodeChef Tile -->
-                        <Button x:Name="CodeChefCardButton"
-                                Style="{StaticResource PortalTileButtonStyle}"
-                                Click="CodeChefCard_Click"
-                                ToolTipService.ToolTip="Open CodeChef"
-                                AutomationProperties.Name="CodeChef">
-                            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Border Width="42" Height="42" CornerRadius="12" Background="#1F1912" BorderBrush="#3D2B14" BorderThickness="1" HorizontalAlignment="Center">
-                                    <Viewbox Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Fill="#F59E0B" Data="M6,13 C3.8,13 2.5,11.4 2.5,9.4 C2.5,7.5 3.9,6.0 5.7,5.8 C6.4,3.6 8.9,2.2 12,2.2 C15.1,2.2 17.6,3.6 18.3,5.8 C20.1,6.0 21.5,7.5 21.5,9.4 C21.5,11.4 20.2,13 18,13 L17.5,17.8 C17.4,18.5 16.8,19 16,19 L8,19 C7.2,19 6.6,18.5 6.5,17.8 Z" />
-                                            <Path Fill="#FCD34D" Data="M6.6,16.4 L17.4,16.4 L17.2,18.0 C17.1,18.6 16.7,19 16.0,19 L8.0,19 C7.3,19 6.9,18.6 6.8,18.0 Z" />
-                                            <Path Stroke="#1F1912" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9.5,10.5 L9.5,13.8 M14.5,10.5 L14.5,13.8" />
-                                        </Canvas>
-                                    </Viewbox>
-                                </Border>
-                                <TextBlock Text="CodeChef" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-2" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                                MaxWidth="780"
+                                Margin="0,36,0,0" />
 
-                        <!-- Google Forms Tile -->
-                        <Button x:Name="GoogleFormCardButton"
-                                Style="{StaticResource PortalTileButtonStyle}"
-                                Click="GoogleFormCard_Click"
-                                ToolTipService.ToolTip="Open Google Forms"
-                                AutomationProperties.Name="Google Forms">
-                            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Border Width="42" Height="42" CornerRadius="12" Background="#1C152B" BorderBrush="#352554" BorderThickness="1" HorizontalAlignment="Center">
-                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Fill="#7E57C2" Data="M6,2 C4.9,2 4,2.9 4,4 L4,20 C4,21.1 4.9,22 6,22 L18,22 C19.1,22 20,21.1 20,20 L20,8 L14,2 Z" />
-                                            <Path Fill="#B39DDB" Data="M14,2 L14,8 L20,8 Z" />
-                                            <Ellipse Canvas.Left="7.2" Canvas.Top="10.8" Width="1.8" Height="1.8" Fill="#FFFFFF" />
-                                            <Rectangle Canvas.Left="10.3" Canvas.Top="11.0" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
-                                            <Ellipse Canvas.Left="7.2" Canvas.Top="14.1" Width="1.8" Height="1.8" Fill="#FFFFFF" />
-                                            <Rectangle Canvas.Left="10.3" Canvas.Top="14.3" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
-                                            <Ellipse Canvas.Left="7.2" Canvas.Top="17.4" Width="1.8" Height="1.8" Fill="#FFFFFF" />
-                                            <Rectangle Canvas.Left="10.3" Canvas.Top="17.6" Width="6.5" Height="1.4" RadiusX="0.7" RadiusY="0.7" Fill="#FFFFFF" />
-                                        </Canvas>
-                                    </Viewbox>
-                                </Border>
-                                <TextBlock Text="Google Forms" FontSize="13.5" FontWeight="SemiBold" CharacterSpacing="-2" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+                    <!-- Empty-state waiting card when 0 origins are currently enabled -->
+                    <Border x:Name="NoOriginsEmptyStateCard"
+                            Visibility="Collapsed"
+                            MaxWidth="440"
+                            HorizontalAlignment="Center"
+                            Margin="0,32,0,0"
+                            Background="{ThemeResource SurfaceBgBrush}"
+                            BorderBrush="{ThemeResource LineBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="24,20">
+                        <StackPanel Spacing="6" HorizontalAlignment="Center">
+                            <TextBlock Text="No Exam Websites Enabled"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource InkPrimaryBrush}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="Waiting for your faculty coordinator or administrator to enable allowed websites. Updates appear automatically."
+                                       FontSize="13"
+                                       Foreground="{ThemeResource InkSecondaryBrush}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       LineHeight="19" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Grid>
 

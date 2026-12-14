@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Klyro.Core.Browser;
 using Klyro.Core.Configuration;
 
 namespace Klyro.Core.Authentication;
@@ -40,6 +41,8 @@ public sealed class FirebaseAuthSessionService : IDisposable
     private readonly string _tokenStoragePath;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly SemaphoreSlim _originSyncLock = new(1, 1);
+    private readonly HashSet<string> _handledCommandIds = new(StringComparer.Ordinal);
 
     private FirebaseOptions _options = new();
     private FirebaseAuthSession? _currentSession;
@@ -51,6 +54,7 @@ public sealed class FirebaseAuthSessionService : IDisposable
     public event EventHandler<string>? StatusLogged;
     public event EventHandler? SessionMaxDurationReached;
     public event EventHandler<RemoteExitCommandEventArgs>? RemoteExitRequested;
+    public event EventHandler<AllowedOriginsUpdatedEventArgs>? AllowedOriginsUpdated;
 
     public FirebaseAuthSession? CurrentSession
     {
@@ -206,7 +210,7 @@ public sealed class FirebaseAuthSessionService : IDisposable
                 ? (idEl.GetString() ?? emailKey).Trim()
                 : emailKey;
 
-            // Best-effort fetch of assigned faculty name and allowed origin websites
+            // Best-effort fetch of assigned faculty name + effective allowed origin websites (global defaults + faculty custom)
             string facultyName = facultyEmail;
             var allowedOrigins = new List<string>();
             try
@@ -223,23 +227,10 @@ public sealed class FirebaseAuthSessionService : IDisposable
                     }
                 }
 
-                var originsUrl = $"{dbBase}/faculty/{Uri.EscapeDataString(facKey)}/allowedOrigins.json?auth={Uri.EscapeDataString(idToken)}";
-                using var originsResp = await _http.GetAsync(originsUrl, cancellationToken).ConfigureAwait(false);
-                if (originsResp.IsSuccessStatusCode)
+                var policySnap = await FetchEffectiveOriginsFromRtdbCoreAsync(facultyEmail, idToken, cancellationToken).ConfigureAwait(false);
+                if (policySnap != null)
                 {
-                    var originsJson = (await originsResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)).Trim();
-                    if (!string.IsNullOrWhiteSpace(originsJson) && originsJson != "null")
-                    {
-                        var parsed = JsonSerializer.Deserialize<List<string>>(originsJson);
-                        if (parsed != null)
-                        {
-                            foreach (var origin in parsed)
-                            {
-                                if (!string.IsNullOrWhiteSpace(origin))
-                                    allowedOrigins.Add(origin.Trim());
-                            }
-                        }
-                    }
+                    allowedOrigins.AddRange(policySnap.EffectiveOrigins);
                 }
             }
             catch (Exception ex)
@@ -287,6 +278,10 @@ public sealed class FirebaseAuthSessionService : IDisposable
 
         Interlocked.Exchange(ref _isShuttingDown, 0);
         Interlocked.Exchange(ref _remoteExitTriggered, 0);
+        lock (_stateLock)
+        {
+            _handledCommandIds.Clear();
+        }
         session.SessionStartedAtUtc = DateTime.UtcNow;
         session.Email = FirebaseEmailKeyHelper.NormalizeEmail(session.Email);
         if (string.IsNullOrWhiteSpace(session.StudentRecordId))
@@ -398,6 +393,366 @@ public sealed class FirebaseAuthSessionService : IDisposable
 
         await ActivateAuthorizedSessionAsync(active, cancellationToken).ConfigureAwait(false);
         return (active, enrollment);
+    }
+
+    /// <summary>
+    /// Resolves the active student's effective allowed exam origins from Firebase RTDB
+    /// (global defaults from settings/global/examRules + assigned faculty custom origins)
+    /// with a 6-second timeout, 1 automatic retry, and a 3-tier resilience fallback cascade
+    /// so slow or momentarily unavailable internet NEVER terminates the browser.
+    /// Kept strictly in memory for the current run and wiped on browser exit.
+    /// </summary>
+    public async Task<SessionOriginPolicyResult> ResolveSessionAllowedOriginsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var sess = CurrentSession;
+        if (sess == null || sess.IsOfflineBypass)
+        {
+            return new SessionOriginPolicyResult
+            {
+                EffectiveOrigins = AllowedOriginCatalog.DefaultGlobalOriginUrls,
+                Source = "BuiltInDefaults",
+                UsedFallback = false
+            };
+        }
+
+        await _originSyncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            sess = CurrentSession;
+            if (sess == null || sess.IsOfflineBypass)
+            {
+                return new SessionOriginPolicyResult
+                {
+                    EffectiveOrigins = AllowedOriginCatalog.DefaultGlobalOriginUrls,
+                    Source = "BuiltInDefaults",
+                    UsedFallback = false
+                };
+            }
+
+            string? token = await GetValidIdTokenAsync(cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    try
+                    {
+                        using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        attemptCts.CancelAfter(TimeSpan.FromSeconds(6));
+
+                        // Re-read student's assigned facultyEmail in case Super Admin moved them mid-exam
+                        string facultyEmail = await FetchCurrentStudentFacultyEmailAsync(sess.Email, token, attemptCts.Token).ConfigureAwait(false)
+                                              ?? sess.AssignedFacultyEmail;
+
+                        var live = await FetchEffectiveOriginsFromRtdbCoreAsync(facultyEmail, token, attemptCts.Token).ConfigureAwait(false);
+                        if (live != null)
+                        {
+                            lock (_stateLock)
+                            {
+                                if (_currentSession != null)
+                                {
+                                    if (!string.IsNullOrWhiteSpace(facultyEmail))
+                                        _currentSession.AssignedFacultyEmail = facultyEmail;
+                                    _currentSession.InheritDefaultOrigins = live.InheritDefaultOrigins;
+                                    _currentSession.AllowedOrigins = new List<string>(live.EffectiveOrigins);
+                                    _currentSession.GlobalRulesUpdatedAtMs = live.GlobalUpdatedAtMs;
+                                    _currentSession.FacultyUpdatedAtMs = live.FacultyUpdatedAtMs;
+                                    _currentSession.HasResolvedOriginPolicy = true;
+                                }
+                            }
+
+                            Log($"Resolved {live.EffectiveOrigins.Count} live allowed origins from Firebase RTDB (faculty={facultyEmail}, inheritDefaults={live.InheritDefaultOrigins}).");
+                            return live;
+                        }
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"Allowed origins RTDB fetch attempt {attempt + 1} note: {ex.Message}");
+                    }
+
+                    if (attempt == 0)
+                    {
+                        try { await Task.Delay(750, cancellationToken).ConfigureAwait(false); } catch { break; }
+                    }
+                }
+            }
+
+            // Tier 2 Fallback: reuse in-memory origins already fetched during sign-in or earlier sync
+            List<string>? cachedInRam;
+            bool hadResolvedBefore;
+            string facEmail;
+            lock (_stateLock)
+            {
+                hadResolvedBefore = _currentSession?.HasResolvedOriginPolicy == true ||
+                                    (_currentSession?.AllowedOrigins?.Count ?? 0) > 0;
+                cachedInRam = _currentSession?.AllowedOrigins != null
+                    ? new List<string>(_currentSession.AllowedOrigins)
+                    : null;
+                facEmail = _currentSession?.AssignedFacultyEmail ?? string.Empty;
+            }
+
+            if (hadResolvedBefore && cachedInRam != null)
+            {
+                Log($"Using {cachedInRam.Count} in-memory cached allowed origins due to slow/unreachable Firebase.");
+                return new SessionOriginPolicyResult
+                {
+                    EffectiveOrigins = cachedInRam,
+                    Source = "InMemoryCache",
+                    UsedFallback = true,
+                    FacultyEmail = facEmail
+                };
+            }
+
+            // Tier 3 Fallback: safe compiled-in 3 default origins (LeetCode, CodeChef, HackerRank)
+            var safeDefaults = new List<string>(AllowedOriginCatalog.DefaultGlobalOriginUrls);
+            lock (_stateLock)
+            {
+                if (_currentSession != null)
+                {
+                    _currentSession.AllowedOrigins = new List<string>(safeDefaults);
+                    _currentSession.HasResolvedOriginPolicy = true;
+                }
+            }
+
+            Log($"Using {safeDefaults.Count} built-in default exam origins due to slow/unreachable Firebase.");
+            return new SessionOriginPolicyResult
+            {
+                EffectiveOrigins = safeDefaults,
+                Source = "BuiltInDefaults",
+                UsedFallback = true,
+                FacultyEmail = facEmail
+            };
+        }
+        finally
+        {
+            _originSyncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Refreshes allowed origins on demand (e.g., right after Wi-Fi recovery) and notifies listeners
+    /// if the active list changed.
+    /// </summary>
+    public async Task TriggerOriginSyncAsync(string reason = "Allowed websites refreshed", CancellationToken cancellationToken = default)
+    {
+        var sess = CurrentSession;
+        if (sess == null || sess.IsOfflineBypass) return;
+
+        var previous = new List<string>(sess.AllowedOrigins);
+        var result = await ResolveSessionAllowedOriginsAsync(cancellationToken).ConfigureAwait(false);
+        if (!result.UsedFallback && !OriginsSequenceEquals(previous, result.EffectiveOrigins))
+        {
+            RaiseAllowedOriginsUpdated(result.EffectiveOrigins, reason, result.Source, false);
+        }
+    }
+
+    private async Task<string?> FetchCurrentStudentFacultyEmailAsync(string email, string idToken, CancellationToken ct)
+    {
+        try
+        {
+            var dbBase = Options.DatabaseUrl.TrimEnd('/');
+            var emailKey = FirebaseEmailKeyHelper.ToEmailKey(email);
+            var url = $"{dbBase}/students/{Uri.EscapeDataString(emailKey)}/facultyEmail.json?auth={Uri.EscapeDataString(idToken)}";
+            using var resp = await _http.GetAsync(url, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var body = (await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim();
+            if (string.IsNullOrWhiteSpace(body) || body == "null") return null;
+            return FirebaseEmailKeyHelper.NormalizeEmail(JsonSerializer.Deserialize<string>(body));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<SessionOriginPolicyResult?> FetchEffectiveOriginsFromRtdbCoreAsync(
+        string facultyEmail,
+        string idToken,
+        CancellationToken ct)
+    {
+        var dbBase = Options.DatabaseUrl.TrimEnd('/');
+        var authParam = Uri.EscapeDataString(idToken);
+        var facKey = FirebaseEmailKeyHelper.ToEmailKey(facultyEmail);
+
+        Task<HttpResponseMessage> rulesTask = _http.GetAsync($"{dbBase}/settings/global/examRules.json?auth={authParam}", ct);
+        Task<HttpResponseMessage?> facOriginsTask = !string.IsNullOrWhiteSpace(facKey)
+            ? _http.GetAsync($"{dbBase}/faculty/{Uri.EscapeDataString(facKey)}/allowedOrigins.json?auth={authParam}", ct).ContinueWith(t => (HttpResponseMessage?)t.Result, ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default)
+            : Task.FromResult<HttpResponseMessage?>(null);
+        Task<HttpResponseMessage?> facInheritTask = !string.IsNullOrWhiteSpace(facKey)
+            ? _http.GetAsync($"{dbBase}/faculty/{Uri.EscapeDataString(facKey)}/inheritDefaultOrigins.json?auth={authParam}", ct).ContinueWith(t => (HttpResponseMessage?)t.Result, ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default)
+            : Task.FromResult<HttpResponseMessage?>(null);
+        Task<HttpResponseMessage?> facUpdatedTask = !string.IsNullOrWhiteSpace(facKey)
+            ? _http.GetAsync($"{dbBase}/faculty/{Uri.EscapeDataString(facKey)}/updatedAt.json?auth={authParam}", ct).ContinueWith(t => (HttpResponseMessage?)t.Result, ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default)
+            : Task.FromResult<HttpResponseMessage?>(null);
+
+        await Task.WhenAll(rulesTask, facOriginsTask, facInheritTask, facUpdatedTask).ConfigureAwait(false);
+
+        using var rulesResp = rulesTask.Result;
+        using var facOriginsResp = facOriginsTask.Result;
+        using var facInheritResp = facInheritTask.Result;
+        using var facUpdatedResp = facUpdatedTask.Result;
+
+        bool anySucceeded = rulesResp.IsSuccessStatusCode || (facOriginsResp?.IsSuccessStatusCode ?? false);
+        if (!anySucceeded)
+        {
+            return null;
+        }
+
+        // 1. Parse global default origins (falls back to built-in 3 defaults only if examRules.defaultAllowedOrigins was never saved yet)
+        var enabledDefaults = new List<string>();
+        long globalUpdatedAt = 0;
+        bool parsedExplicitDefaultsArray = false;
+
+        if (rulesResp.IsSuccessStatusCode)
+        {
+            var rulesBody = (await rulesResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim();
+            if (!string.IsNullOrWhiteSpace(rulesBody) && rulesBody != "null")
+            {
+                using var doc = JsonDocument.Parse(rulesBody);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (doc.RootElement.TryGetProperty("updatedAt", out var updEl) && updEl.TryGetInt64(out var parsedUpd))
+                    {
+                        globalUpdatedAt = parsedUpd;
+                    }
+
+                    if (doc.RootElement.TryGetProperty("defaultAllowedOrigins", out var defsEl) &&
+                        defsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        parsedExplicitDefaultsArray = true;
+                        foreach (var item in defsEl.EnumerateArray())
+                        {
+                            if (enabledDefaults.Count >= AllowedOriginCatalog.MaxGlobalDefaultOrigins) break;
+
+                            if (item.ValueKind == JsonValueKind.String)
+                            {
+                                var norm = AllowedOriginCatalog.NormalizeOrigin(item.GetString());
+                                if (norm != null) enabledDefaults.Add(norm);
+                            }
+                            else if (item.ValueKind == JsonValueKind.Object)
+                            {
+                                bool enabled = !item.TryGetProperty("enabled", out var enEl) || enEl.ValueKind != JsonValueKind.False;
+                                if (!enabled) continue;
+
+                                string? rawOrigin = item.TryGetProperty("origin", out var orgEl) && orgEl.ValueKind == JsonValueKind.String
+                                    ? orgEl.GetString()
+                                    : null;
+                                var norm = AllowedOriginCatalog.NormalizeOrigin(rawOrigin);
+                                if (norm != null) enabledDefaults.Add(norm);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!parsedExplicitDefaultsArray)
+        {
+            enabledDefaults.AddRange(AllowedOriginCatalog.DefaultGlobalOriginUrls);
+        }
+
+        // 2. Parse faculty inheritDefaultOrigins (defaults to true)
+        bool inheritDefaults = true;
+        if (facInheritResp is { IsSuccessStatusCode: true })
+        {
+            var inheritBody = (await facInheritResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim();
+            if (string.Equals(inheritBody, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                inheritDefaults = false;
+            }
+        }
+
+        // 3. Parse faculty updatedAt
+        long facultyUpdatedAt = 0;
+        if (facUpdatedResp is { IsSuccessStatusCode: true })
+        {
+            var updBody = (await facUpdatedResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim();
+            long.TryParse(updBody, out facultyUpdatedAt);
+        }
+
+        // 4. Parse faculty-specific custom allowedOrigins
+        var facultyOrigins = new List<string>();
+        if (facOriginsResp is { IsSuccessStatusCode: true })
+        {
+            var facBody = (await facOriginsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim();
+            if (!string.IsNullOrWhiteSpace(facBody) && facBody != "null")
+            {
+                using var doc = JsonDocument.Parse(facBody);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        if (facultyOrigins.Count >= AllowedOriginCatalog.MaxFacultyCustomOrigins) break;
+                        if (el.ValueKind == JsonValueKind.String)
+                        {
+                            var norm = AllowedOriginCatalog.NormalizeOrigin(el.GetString());
+                            if (norm != null) facultyOrigins.Add(norm);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Merge deduplicated effective origins
+        var merged = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (inheritDefaults)
+        {
+            foreach (var o in enabledDefaults)
+            {
+                if (seen.Add(o)) merged.Add(o);
+            }
+        }
+
+        foreach (var o in facultyOrigins)
+        {
+            if (seen.Add(o)) merged.Add(o);
+        }
+
+        return new SessionOriginPolicyResult
+        {
+            EffectiveOrigins = merged,
+            Source = "FirebaseLive",
+            UsedFallback = false,
+            FacultyEmail = facultyEmail,
+            InheritDefaultOrigins = inheritDefaults,
+            GlobalUpdatedAtMs = globalUpdatedAt,
+            FacultyUpdatedAtMs = facultyUpdatedAt
+        };
+    }
+
+    private static bool OriginsSequenceEquals(IReadOnlyList<string> a, IReadOnlyList<string> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i], b[i], StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    private void RaiseAllowedOriginsUpdated(IReadOnlyList<string> origins, string reason, string source, bool usedFallback)
+    {
+        try
+        {
+            AllowedOriginsUpdated?.Invoke(this, new AllowedOriginsUpdatedEventArgs
+            {
+                EffectiveOrigins = origins,
+                Reason = reason,
+                Source = source,
+                UsedFallback = usedFallback
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"AllowedOriginsUpdated handler error: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -805,6 +1160,12 @@ public sealed class FirebaseAuthSessionService : IDisposable
                         heartbeatPatch,
                         ct).ConfigureAwait(false);
                 }
+
+                // Every 40s (8 ticks), self-healing scalar timestamp check for allowed-origin updates missed during offline gaps
+                if (tickCount % 8 == 0)
+                {
+                    await CheckPolicyVersionDriftAsync(sess, token, ct).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -812,6 +1173,43 @@ public sealed class FirebaseAuthSessionService : IDisposable
         {
             Log($"Heartbeat loop note: {ex.Message}");
         }
+    }
+
+    private async Task CheckPolicyVersionDriftAsync(FirebaseAuthSession sess, string idToken, CancellationToken ct)
+    {
+        try
+        {
+            var dbBase = Options.DatabaseUrl.TrimEnd('/');
+            var authParam = Uri.EscapeDataString(idToken);
+            var facKey = FirebaseEmailKeyHelper.ToEmailKey(sess.AssignedFacultyEmail);
+
+            long remoteGlobalUpd = 0;
+            using (var r1 = await _http.GetAsync($"{dbBase}/settings/global/examRules/updatedAt.json?auth={authParam}", ct).ConfigureAwait(false))
+            {
+                if (r1.IsSuccessStatusCode)
+                {
+                    long.TryParse((await r1.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim(), out remoteGlobalUpd);
+                }
+            }
+
+            long remoteFacUpd = 0;
+            if (!string.IsNullOrWhiteSpace(facKey))
+            {
+                using var r2 = await _http.GetAsync($"{dbBase}/faculty/{Uri.EscapeDataString(facKey)}/updatedAt.json?auth={authParam}", ct).ConfigureAwait(false);
+                if (r2.IsSuccessStatusCode)
+                {
+                    long.TryParse((await r2.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim(), out remoteFacUpd);
+                }
+            }
+
+            if ((remoteGlobalUpd > 0 && remoteGlobalUpd > sess.GlobalRulesUpdatedAtMs) ||
+                (remoteFacUpd > 0 && remoteFacUpd > sess.FacultyUpdatedAtMs))
+            {
+                Log($"Detected allowed-origins policy update (global={remoteGlobalUpd}, faculty={remoteFacUpd}); syncing live.");
+                await TriggerOriginSyncAsync("Allowed websites updated by administrator", ct).ConfigureAwait(false);
+            }
+        }
+        catch { }
     }
 
     private async Task PollCommandsOnceAsync(string sessionId, string idToken, CancellationToken ct)
@@ -887,14 +1285,54 @@ public sealed class FirebaseAuthSessionService : IDisposable
             ? (typeEl.GetString() ?? string.Empty).Trim()
             : string.Empty;
 
-        if (!string.Equals(cmdType, "EXIT", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(cmdType, "FORCE_EXIT", StringComparison.OrdinalIgnoreCase))
+        // Ignore commands that were already acknowledged
+        if (cmdEl.TryGetProperty("ackAt", out var ackEl) && ackEl.ValueKind == JsonValueKind.Number)
         {
             return;
         }
 
-        // Ignore commands that were already acknowledged
-        if (cmdEl.TryGetProperty("ackAt", out var ackEl) && ackEl.ValueKind == JsonValueKind.Number)
+        if (string.Equals(cmdType, "REFRESH_ORIGINS", StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_stateLock)
+            {
+                if (!_handledCommandIds.Add(cmdId))
+                {
+                    return;
+                }
+            }
+
+            string updateReason = cmdEl.TryGetProperty("reason", out var updReasonEl) && updReasonEl.ValueKind == JsonValueKind.String
+                ? (updReasonEl.GetString() ?? "Allowed websites updated by administrator").Trim()
+                : "Allowed websites updated by administrator";
+
+            Log($"Received real-time REFRESH_ORIGINS command '{cmdId}' ({updateReason}). Refreshing exam origins live...");
+
+            try
+            {
+                var token = await GetValidIdTokenAsync(ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    var dbBase = Options.DatabaseUrl.TrimEnd('/');
+                    long ackNow = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    await SendJsonAsync(
+                        HttpMethod.Put,
+                        $"{dbBase}/commands/{Uri.EscapeDataString(sessionId)}/{Uri.EscapeDataString(cmdId)}/ackAt.json?auth={Uri.EscapeDataString(token)}",
+                        ackNow,
+                        ct).ConfigureAwait(false);
+                }
+            }
+            catch { }
+
+            var resolved = await ResolveSessionAllowedOriginsAsync(ct).ConfigureAwait(false);
+            if (!resolved.UsedFallback)
+            {
+                RaiseAllowedOriginsUpdated(resolved.EffectiveOrigins, updateReason, resolved.Source, false);
+            }
+            return;
+        }
+
+        if (!string.Equals(cmdType, "EXIT", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(cmdType, "FORCE_EXIT", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -1196,6 +1634,7 @@ public sealed class FirebaseAuthSessionService : IDisposable
         _http.Dispose();
         _sseHttp.Dispose();
         _refreshLock.Dispose();
+        _originSyncLock.Dispose();
     }
 
     // ─── Native Windows DPAPI (crypt32.dll) — Zero External NuGet Dependencies ───

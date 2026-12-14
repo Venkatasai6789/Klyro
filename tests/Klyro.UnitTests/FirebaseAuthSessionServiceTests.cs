@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Klyro.Core.Authentication;
+using Klyro.Core.Browser;
 using Klyro.Core.Configuration;
+using Klyro.Core.Security;
 using Xunit;
 
 namespace Klyro.UnitTests;
@@ -162,6 +164,103 @@ public class FirebaseAuthSessionServiceTests
         Assert.False(TotpExitPinService.VerifyPin(secret, expectedPin, ts.AddSeconds(95)));
         Assert.False(TotpExitPinService.VerifyPin(secret, "270905", ts));
         Assert.False(TotpExitPinService.VerifyPin(secret, "123456", ts));
+    }
+
+    [Fact]
+    public void AllowedOriginCatalog_HasThreeDefaultsWithoutGoogleFormsAndExpandsSafely()
+    {
+        Assert.Equal(3, AllowedOriginCatalog.DefaultGlobalOriginUrls.Count);
+        Assert.Contains("https://leetcode.com", AllowedOriginCatalog.DefaultGlobalOriginUrls);
+        Assert.Contains("https://www.codechef.com", AllowedOriginCatalog.DefaultGlobalOriginUrls);
+        Assert.Contains("https://www.hackerrank.com", AllowedOriginCatalog.DefaultGlobalOriginUrls);
+        Assert.DoesNotContain(AllowedOriginCatalog.DefaultGlobalOriginUrls, u => u.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(AllowedOriginCatalog.DefaultGlobalOriginUrls, u => u.Contains("forms.gle", StringComparison.OrdinalIgnoreCase));
+
+        var expanded = AllowedOriginCatalog.ExpandOriginsForNavigation(
+            new[] { "https://leetcode.com", "https://www.codechef.com", "https://unstop.com", "https://codeshare.io" });
+
+        Assert.Contains("https://www.leetcode.com", expanded);
+        Assert.Contains("https://cdn.codechef.com", expanded);
+        Assert.Contains("https://www.unstop.com", expanded);
+        Assert.Contains("https://www.codeshare.io", expanded);
+        Assert.DoesNotContain("https://discuss.codechef.com", expanded);
+        Assert.DoesNotContain("https://www.google.com", expanded);
+
+        // Insecure http:// and dangerous schemes rejected
+        Assert.Null(AllowedOriginCatalog.NormalizeOrigin("http://example.com"));
+        Assert.Null(AllowedOriginCatalog.NormalizeOrigin("javascript:alert(1)"));
+        Assert.Equal("https://unstop.com", AllowedOriginCatalog.NormalizeOrigin("unstop.com/hackathons"));
+    }
+
+    [Fact]
+    public void AllowlistManager_HotSwapsOriginsLiveMidExam()
+    {
+        var cfg = new KlyroConfiguration();
+        var mgr = new AllowlistManager(cfg);
+
+        // Start with LeetCode + CodeChef only
+        mgr.UpdateExamAllowedOrigins(AllowedOriginCatalog.ExpandOriginsForNavigation(
+            new[] { "https://leetcode.com", "https://www.codechef.com" }));
+
+        Assert.True(mgr.IsExamNavigationAllowed("https://leetcode.com/problems/two-sum").IsAllowed);
+        Assert.True(mgr.IsExamNavigationAllowed("https://www.leetcode.com/").IsAllowed);
+        Assert.False(mgr.IsExamNavigationAllowed("https://unstop.com/").IsAllowed);
+        Assert.False(mgr.IsExamNavigationAllowed("https://docs.google.com/forms/d/123").IsAllowed);
+        Assert.False(mgr.IsExamNavigationAllowed("https://discuss.codechef.com/").IsAllowed);
+        Assert.False(mgr.IsExamNavigationAllowed("https://evil-leetcode.com/").IsAllowed);
+
+        // Mid-exam Super Admin adds Unstop and turns OFF LeetCode
+        mgr.UpdateExamAllowedOrigins(AllowedOriginCatalog.ExpandOriginsForNavigation(
+            new[] { "https://www.codechef.com", "https://unstop.com" }));
+
+        Assert.True(mgr.IsExamNavigationAllowed("https://unstop.com/competitions").IsAllowed);
+        Assert.True(mgr.IsExamNavigationAllowed("https://www.unstop.com/").IsAllowed);
+        Assert.False(mgr.IsExamNavigationAllowed("https://leetcode.com/problems/two-sum").IsAllowed);
+    }
+
+    [Fact]
+    public async Task ResolveSessionAllowedOriginsAsync_NeverTerminatesWhenFirebaseSlowOrOffline()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "KlyroTests_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var svc = new FirebaseAuthSessionService(tempDir);
+            svc.Configure(new FirebaseOptions
+            {
+                Enabled = true,
+                DatabaseUrl = "http://127.0.0.1:1" // Unreachable endpoint simulates slow/offline Firebase
+            });
+
+            var session = new FirebaseAuthSession
+            {
+                Uid = "uid-offline-resilience",
+                Email = "student@klu.ac.in",
+                DisplayName = "Student",
+                IdToken = "fake-valid-token",
+                RefreshToken = "fake-refresh-token",
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(50),
+                AssignedFacultyEmail = "faculty@klu.ac.in"
+            };
+
+            await svc.ActivateAuthorizedSessionAsync(session);
+
+            // Tier 3 fallback returns 3 built-in defaults cleanly without throwing
+            var policy = await svc.ResolveSessionAllowedOriginsAsync();
+            Assert.True(policy.UsedFallback);
+            Assert.Equal("BuiltInDefaults", policy.Source);
+            Assert.Equal(3, policy.EffectiveOrigins.Count);
+            Assert.Contains("https://leetcode.com", policy.EffectiveOrigins);
+            Assert.Contains("https://www.codechef.com", policy.EffectiveOrigins);
+            Assert.Contains("https://www.hackerrank.com", policy.EffectiveOrigins);
+
+            // Shutdown wipes in-memory session cleanly
+            svc.ShutdownAndEndSessionSync(TimeSpan.FromMilliseconds(200));
+            Assert.Null(svc.CurrentSession);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     [Fact]

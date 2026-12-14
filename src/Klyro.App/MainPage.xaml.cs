@@ -70,6 +70,8 @@ public sealed partial class MainPage : Page
     private CancellationTokenSource? _modalRecoveryPollCts;
     private WebView2? _activeOAuthPopupWebView;
     private int _profileAvatarSeq;
+    private IReadOnlyList<AllowedOriginEntry> _activeOriginEntries = Array.Empty<AllowedOriginEntry>();
+    private string? _pendingExamLaunchUrl;
 
     public bool IsAuthorizedToExit { get; set; }
 
@@ -78,11 +80,13 @@ public sealed partial class MainPage : Page
         InitializeComponent();
         KeyDown += MainPage_KeyDown;
         KlyroThemeManager.ThemeChanged += OnThemeChanged;
+        FirebaseAuthSessionService.Shared.AllowedOriginsUpdated += OnAllowedOriginsUpdated;
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
         KlyroThemeManager.ThemeChanged -= OnThemeChanged;
+        FirebaseAuthSessionService.Shared.AllowedOriginsUpdated -= OnAllowedOriginsUpdated;
         CloseActiveOAuthPopup();
     }
 
@@ -189,6 +193,8 @@ public sealed partial class MainPage : Page
                 UpdateConnectedNetworkCard();
                 _ = RefreshWifiListAsync();
             }
+
+            RenderDynamicOriginTiles();
         }
         catch { }
     }
@@ -294,6 +300,9 @@ public sealed partial class MainPage : Page
             _downloadGuard = new DownloadGuard(_allowlistManager, _config.Security);
             _protocolGuard = new ProtocolGuard();
 
+            // Apply strictly in-memory resolved origins from Preflight Check #4 (or built-in 3 defaults in offline bypass)
+            ApplyInitialSessionAllowedOrigins();
+
             if (MainWindow.CurrentInstance != null)
             {
                 _keyboardHook = MainWindow.CurrentInstance.KeyboardHook;
@@ -352,6 +361,7 @@ public sealed partial class MainPage : Page
             };
             _tabWorkerManager.WifiPortalWorker.InternetRestored += (s, ev) =>
             {
+                _ = FirebaseAuthSessionService.Shared.TriggerOriginSyncAsync("Network recovered");
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     KeepRecoveryActiveInBackground();
@@ -563,8 +573,22 @@ public sealed partial class MainPage : Page
         };
 
         _isExamWebViewInitialized = true;
-        // Strictly land on Assessment Home screen on startup (avoid auto-navigating to CodeChef)
-        ShowAssessmentHome();
+        if (!string.IsNullOrWhiteSpace(_pendingExamLaunchUrl))
+        {
+            string pendingUrl = _pendingExamLaunchUrl;
+            _pendingExamLaunchUrl = null;
+            ExamHomePageOverlay.Visibility = Visibility.Collapsed;
+            ExamWebView.Visibility = Visibility.Visible;
+            CurrentUrlTextBox.Text = pendingUrl;
+            ExamWebView.CoreWebView2.Navigate(pendingUrl);
+            ExamWebView.Focus(FocusState.Programmatic);
+            UpdateNavigationButtonStates();
+        }
+        else
+        {
+            // Strictly land on Assessment Home screen on startup
+            ShowAssessmentHome();
+        }
     }
 
     private void ExamWebView_NavigationStarting(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs e)
@@ -604,18 +628,9 @@ public sealed partial class MainPage : Page
         {
             var currentUri = ExamWebView.Source?.ToString();
             CurrentUrlTextBox.Text = currentUri ?? string.Empty;
-            if (!string.IsNullOrEmpty(currentUri))
+            if (!string.IsNullOrEmpty(currentUri) && Uri.TryCreate(currentUri, UriKind.Absolute, out var parsed))
             {
-                if (currentUri.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase) ||
-                    currentUri.Contains("forms.gle", StringComparison.OrdinalIgnoreCase) ||
-                    currentUri.Contains("forms.google.com", StringComparison.OrdinalIgnoreCase))
-                {
-                    TabAssessmentText.Text = "Assessment Form";
-                }
-                else if (currentUri.Contains("codechef.com", StringComparison.OrdinalIgnoreCase))
-                {
-                    TabAssessmentText.Text = "CodeChef Assessment";
-                }
+                TabAssessmentText.Text = ResolveTabTitleForUri(parsed);
             }
         }
         UpdateNavigationButtonStates();
@@ -788,6 +803,10 @@ public sealed partial class MainPage : Page
                     case NetworkState.ONLINE:
                         NoticeBar.IsOpen = false;
                         ExamErrorOverlay.Visibility = Visibility.Collapsed;
+                        if (previousState != NetworkState.ONLINE)
+                        {
+                            _ = FirebaseAuthSessionService.Shared.TriggerOriginSyncAsync("Network recovered");
+                        }
 
                         // If recovery popup is currently visible, verify and smoothly minimize to background
                         if (RecoveryModalOverlay.Opacity > 0)
@@ -1487,52 +1506,358 @@ public sealed partial class MainPage : Page
         NavHomeButton.IsEnabled = isWebViewVisible || _isWifiTabActive;
     }
 
-    public const string GoogleFormAssessmentUrl = "https://docs.google.com/forms/d/e/1FAIpQLScohPmHT5nJWX7i2jLMTXnyaHg4c52OJTyfTkW1Ci3DJ9BrdQ/viewform?usp=dialog";
-
-    public void LaunchCodeChefAssessment()
+    private void ApplyInitialSessionAllowedOrigins()
     {
+        var fbSession = FirebaseAuthSessionService.Shared.CurrentSession;
+        IReadOnlyList<string> primaryOrigins;
+        if (fbSession != null && !fbSession.IsOfflineBypass && fbSession.HasResolvedOriginPolicy)
+        {
+            primaryOrigins = fbSession.AllowedOrigins;
+        }
+        else if (fbSession != null && !fbSession.IsOfflineBypass && fbSession.AllowedOrigins.Count > 0)
+        {
+            primaryOrigins = fbSession.AllowedOrigins;
+        }
+        else
+        {
+            primaryOrigins = AllowedOriginCatalog.DefaultGlobalOriginUrls;
+        }
+
+        ApplyDynamicAllowedOrigins(primaryOrigins, isLiveMidExamUpdate: false, reason: null);
+    }
+
+    private void OnAllowedOriginsUpdated(object? sender, AllowedOriginsUpdatedEventArgs e)
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            ApplyDynamicAllowedOrigins(e.EffectiveOrigins, isLiveMidExamUpdate: true, reason: e.Reason);
+        });
+    }
+
+    private void ApplyDynamicAllowedOrigins(
+        IReadOnlyList<string> primaryOrigins,
+        bool isLiveMidExamUpdate,
+        string? reason)
+    {
+        var entries = AllowedOriginCatalog.ResolveCatalogEntries(primaryOrigins);
+        _activeOriginEntries = entries;
+
+        var expanded = AllowedOriginCatalog.ExpandOriginsForNavigation(
+            entries.Select(x => x.Origin),
+            includeGoogleAuthCompanions: true);
+        _allowlistManager?.UpdateExamAllowedOrigins(expanded);
+
+        RenderDynamicOriginTiles();
+
+        if (!isLiveMidExamUpdate)
+        {
+            return;
+        }
+
+        // Mid-exam revocation enforcement: if the student's currently open tab or OAuth popup
+        // is no longer permitted by the updated allowlist, bounce safely back to Klyro Home.
+        bool revokedCurrentTab = false;
+        string? revokedHost = null;
+
+        if (_activeOAuthPopupWebView?.CoreWebView2 != null)
+        {
+            string popupUrl = _activeOAuthPopupWebView.CoreWebView2.Source ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(popupUrl) &&
+                !string.Equals(popupUrl, "about:blank", StringComparison.OrdinalIgnoreCase))
+            {
+                var popupDecision = _navigationGuard?.EvaluateExamNavigation(popupUrl);
+                if (popupDecision is { IsAllowed: false })
+                {
+                    CloseActiveOAuthPopup();
+                }
+            }
+        }
+
+        if (_isExamWebViewInitialized && ExamWebView.Visibility == Visibility.Visible && ExamWebView.CoreWebView2 != null)
+        {
+            string currentUrl = ExamWebView.CoreWebView2.Source ?? CurrentUrlTextBox.Text ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(currentUrl) &&
+                !string.Equals(currentUrl, "about:blank", StringComparison.OrdinalIgnoreCase))
+            {
+                var currentDecision = _navigationGuard?.EvaluateExamNavigation(currentUrl);
+                if (currentDecision is { IsAllowed: false })
+                {
+                    revokedCurrentTab = true;
+                    revokedHost = Uri.TryCreate(currentUrl, UriKind.Absolute, out var u) ? u.Host : currentUrl;
+                    try { ExamWebView.CoreWebView2.Navigate("about:blank"); } catch { }
+                    ShowAssessmentHome();
+                }
+            }
+        }
+
+        if (revokedCurrentTab)
+        {
+            ShowNotice($"Access to {revokedHost} was disabled by your administrator.", InfoBarSeverity.Warning);
+            _auditLogger?.Log(EventType.NAVIGATION_BLOCKED, "POLICY_REVOKED", $"Mid-exam policy update closed disallowed page: {revokedHost}");
+        }
+        else
+        {
+            string label = !string.IsNullOrWhiteSpace(reason) ? reason : "Allowed websites updated by administrator";
+            ShowNotice($"{label} ({entries.Count} active).", InfoBarSeverity.Informational);
+        }
+    }
+
+    private void RenderDynamicOriginTiles()
+    {
+        if (DynamicOriginTilesContainer == null || NoOriginsEmptyStateCard == null) return;
+
+        DynamicOriginTilesContainer.Children.Clear();
+        if (_activeOriginEntries.Count == 0)
+        {
+            DynamicOriginTilesContainer.Visibility = Visibility.Collapsed;
+            NoOriginsEmptyStateCard.Visibility = Visibility.Visible;
+            return;
+        }
+
+        NoOriginsEmptyStateCard.Visibility = Visibility.Collapsed;
+        DynamicOriginTilesContainer.Visibility = Visibility.Visible;
+
+        Style? tileStyle = Resources.TryGetValue("PortalTileButtonStyle", out var styleObj)
+            ? styleObj as Style
+            : null;
+
+        const int maxPerRow = 4;
+        for (int offset = 0; offset < _activeOriginEntries.Count; offset += maxPerRow)
+        {
+            var rowPanel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 16,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+
+            int count = Math.Min(maxPerRow, _activeOriginEntries.Count - offset);
+            for (int i = 0; i < count; i++)
+            {
+                var entry = _activeOriginEntries[offset + i];
+                var btn = CreateOriginTileButton(entry, tileStyle);
+                rowPanel.Children.Add(btn);
+            }
+
+            DynamicOriginTilesContainer.Children.Add(rowPanel);
+        }
+    }
+
+    private Button CreateOriginTileButton(AllowedOriginEntry entry, Style? tileStyle)
+    {
+        var btn = new Button
+        {
+            Tag = entry,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        if (tileStyle != null)
+        {
+            btn.Style = tileStyle;
+        }
+        ToolTipService.SetToolTip(btn, $"Open {entry.DisplayName} ({entry.Hostname})");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, entry.DisplayName);
+        btn.Click += DynamicOriginCard_Click;
+
+        var contentStack = new StackPanel
+        {
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        contentStack.Children.Add(BuildPlatformBadge(entry));
+        contentStack.Children.Add(new TextBlock
+        {
+            Text = entry.DisplayName,
+            FontSize = 13.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = -2,
+            Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 112
+        });
+
+        btn.Content = contentStack;
+        return btn;
+    }
+
+    private static Border BuildPlatformBadge(AllowedOriginEntry entry)
+    {
+        switch (entry.PlatformKey)
+        {
+            case "leetcode":
+            {
+                var border = new Border
+                {
+                    Width = 42,
+                    Height = 42,
+                    CornerRadius = new CornerRadius(12),
+                    Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1E, 0x1A, 0x12)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x45, 0x32, 0x12)),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                border.Child = new TextBlock
+                {
+                    Text = "</>",
+                    FontSize = 14,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xA1, 0x16)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                return border;
+            }
+            case "codechef":
+            {
+                var border = new Border
+                {
+                    Width = 42,
+                    Height = 42,
+                    CornerRadius = new CornerRadius(12),
+                    Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1F, 0x19, 0x12)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x3D, 0x2B, 0x14)),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                border.Child = new TextBlock
+                {
+                    Text = "CC",
+                    FontSize = 14,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                return border;
+            }
+            case "hackerrank":
+            {
+                var border = new Border
+                {
+                    Width = 42,
+                    Height = 42,
+                    CornerRadius = new CornerRadius(12),
+                    Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x0E, 0x1F, 0x16)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x1C, 0x45, 0x2F)),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                border.Child = new TextBlock
+                {
+                    Text = "H_",
+                    FontSize = 15,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0xC8, 0x66)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                return border;
+            }
+            case "unstop":
+            {
+                var border = new Border
+                {
+                    Width = 42,
+                    Height = 42,
+                    CornerRadius = new CornerRadius(12),
+                    Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x11, 0x1B, 0x30)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x22, 0x3C, 0x6E)),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                border.Child = new TextBlock
+                {
+                    Text = "un",
+                    FontSize = 15,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x60, 0xA5, 0xFA)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                return border;
+            }
+            default:
+            {
+                string initials = string.IsNullOrWhiteSpace(entry.DisplayName)
+                    ? "W"
+                    : entry.DisplayName.Length >= 2
+                        ? entry.DisplayName[..2].ToUpperInvariant()
+                        : entry.DisplayName.ToUpperInvariant();
+
+                var border = new Border
+                {
+                    Width = 42,
+                    Height = 42,
+                    CornerRadius = new CornerRadius(12),
+                    Background = KlyroThemeManager.ResolveBrush("CheckingSurfaceBrush"),
+                    BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush"),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                border.Child = new TextBlock
+                {
+                    Text = initials,
+                    FontSize = 14,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = KlyroThemeManager.ResolveBrush("CheckingAccentBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                return border;
+            }
+        }
+    }
+
+    private void DynamicOriginCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is AllowedOriginEntry entry)
+        {
+            LaunchAllowedOrigin(entry.LaunchUrl, entry.DisplayName);
+        }
+    }
+
+    public void LaunchAllowedOrigin(string targetUrl, string? tabTitle = null)
+    {
+        var decision = _navigationGuard?.EvaluateExamNavigation(targetUrl);
+        if (decision is { IsAllowed: false })
+        {
+            ShowBlockedUrlOverlay(targetUrl);
+            return;
+        }
+
         ExamHomePageOverlay.Visibility = Visibility.Collapsed;
         ExamWebView.Visibility = Visibility.Visible;
-        TabAssessmentText.Text = "CodeChef Assessment";
-        CurrentUrlTextBox.Text = _config.Exam.StartUrl;
+        TabAssessmentText.Text = !string.IsNullOrWhiteSpace(tabTitle)
+            ? tabTitle
+            : (Uri.TryCreate(targetUrl, UriKind.Absolute, out var u) ? ResolveTabTitleForUri(u) : "Assessment");
+        CurrentUrlTextBox.Text = targetUrl;
         UpdateNavigationButtonStates();
+
         if (!_isExamWebViewInitialized)
         {
+            _pendingExamLaunchUrl = targetUrl;
             _ = InitializeExamWebViewAsync();
         }
         else
         {
-            ExamWebView.CoreWebView2?.Navigate(_config.Exam.StartUrl);
+            ExamWebView.CoreWebView2?.Navigate(targetUrl);
+            ExamWebView.Focus(FocusState.Programmatic);
         }
-        ExamWebView.Focus(FocusState.Programmatic);
     }
 
-    private void CodeChefCard_Click(object sender, RoutedEventArgs e)
+    private string ResolveTabTitleForUri(Uri uri)
     {
-        LaunchCodeChefAssessment();
-    }
+        string bareHost = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            ? uri.Host[4..]
+            : uri.Host;
 
-    public void LaunchGoogleFormAssessment()
-    {
-        ExamHomePageOverlay.Visibility = Visibility.Collapsed;
-        ExamWebView.Visibility = Visibility.Visible;
-        TabAssessmentText.Text = "Assessment Form";
-        CurrentUrlTextBox.Text = GoogleFormAssessmentUrl;
-        UpdateNavigationButtonStates();
-        if (!_isExamWebViewInitialized)
-        {
-            _ = InitializeExamWebViewAsync();
-        }
-        else
-        {
-            ExamWebView.CoreWebView2?.Navigate(GoogleFormAssessmentUrl);
-        }
-        ExamWebView.Focus(FocusState.Programmatic);
-    }
+        var matched = _activeOriginEntries.FirstOrDefault(e =>
+            string.Equals(e.Hostname, bareHost, StringComparison.OrdinalIgnoreCase) ||
+            bareHost.EndsWith("." + e.Hostname, StringComparison.OrdinalIgnoreCase));
 
-    private void GoogleFormCard_Click(object sender, RoutedEventArgs e)
-    {
-        LaunchGoogleFormAssessment();
+        return matched != null ? matched.DisplayName : bareHost;
     }
 
     private void HomeSearchTextBox_GotFocus(object sender, RoutedEventArgs e)
@@ -1592,68 +1917,40 @@ public sealed partial class MainPage : Page
         if (string.IsNullOrWhiteSpace(input)) return;
 
         var trimmed = input.Trim();
-        string targetUrl = trimmed;
 
+        // 1. Check keyword match strictly against the student's CURRENTLY ACTIVE allowed origins
+        var keywordMatch = _activeOriginEntries.FirstOrDefault(e =>
+            e.DisplayName.Equals(trimmed, StringComparison.OrdinalIgnoreCase) ||
+            e.PlatformKey.Equals(trimmed, StringComparison.OrdinalIgnoreCase) ||
+            (!trimmed.Contains('.', StringComparison.Ordinal) &&
+             (e.DisplayName.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+              e.Hostname.Contains(trimmed, StringComparison.OrdinalIgnoreCase))));
+
+        if (keywordMatch != null && !trimmed.Contains("://", StringComparison.Ordinal) && !trimmed.Contains('/', StringComparison.Ordinal))
+        {
+            LaunchAllowedOrigin(keywordMatch.LaunchUrl, keywordMatch.DisplayName);
+            return;
+        }
+
+        // 2. Otherwise evaluate strictly through _navigationGuard (single source of truth — zero hardcoded bypasses!)
+        string targetUrl = trimmed;
         if (!targetUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
             !targetUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             targetUrl = "https://" + targetUrl;
         }
 
-        bool isAllowed = false;
         if (Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri))
         {
             var decision = _navigationGuard?.EvaluateExamNavigation(uri.ToString());
             if (decision is { IsAllowed: true })
             {
-                isAllowed = true;
+                LaunchAllowedOrigin(uri.ToString(), ResolveTabTitleForUri(uri));
+                return;
             }
-            else if (uri.Host.Contains("codechef.com", StringComparison.OrdinalIgnoreCase))
-            {
-                isAllowed = true;
-            }
-            else if (uri.Host.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase) ||
-                     uri.Host.Contains("forms.gle", StringComparison.OrdinalIgnoreCase) ||
-                     uri.Host.Contains("forms.google.com", StringComparison.OrdinalIgnoreCase))
-            {
-                isAllowed = true;
-            }
-        }
-        else if (trimmed.Contains("codechef", StringComparison.OrdinalIgnoreCase))
-        {
-            targetUrl = _config.Exam.StartUrl;
-            isAllowed = true;
-        }
-        else if (trimmed.Contains("form", StringComparison.OrdinalIgnoreCase) ||
-                 trimmed.Contains("google", StringComparison.OrdinalIgnoreCase))
-        {
-            targetUrl = GoogleFormAssessmentUrl;
-            isAllowed = true;
         }
 
-        if (isAllowed)
-        {
-            ExamHomePageOverlay.Visibility = Visibility.Collapsed;
-            ExamWebView.Visibility = Visibility.Visible;
-            TabAssessmentText.Text = targetUrl.Contains("forms", StringComparison.OrdinalIgnoreCase) || targetUrl.Contains("google", StringComparison.OrdinalIgnoreCase)
-                ? "Assessment Form"
-                : "CodeChef Assessment";
-            CurrentUrlTextBox.Text = targetUrl;
-            UpdateNavigationButtonStates();
-            if (_isExamWebViewInitialized)
-            {
-                ExamWebView.CoreWebView2?.Navigate(targetUrl);
-                ExamWebView.Focus(FocusState.Programmatic);
-            }
-            else
-            {
-                _ = InitializeExamWebViewAsync();
-            }
-        }
-        else
-        {
-            ShowBlockedUrlOverlay(trimmed);
-        }
+        ShowBlockedUrlOverlay(trimmed);
     }
 
     private void BlockedUrlOverlay_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)

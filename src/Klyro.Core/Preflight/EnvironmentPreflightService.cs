@@ -412,6 +412,84 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
 
     private async Task<PreflightItemProgress> CheckAssessmentServiceAsync(CancellationToken cancellationToken)
     {
+        // When a live cloud Firebase student session is active, resolve the student's dynamic allowed origins
+        // right here in Preflight Check #4 (stored strictly in RAM for this browser run) with slow-network resilience.
+        var fbSession = FirebaseAuthSessionService.Shared.CurrentSession;
+        if (fbSession != null && !fbSession.IsOfflineBypass && (_config?.Firebase?.Enabled ?? true))
+        {
+            var policy = await FirebaseAuthSessionService.Shared.ResolveSessionAllowedOriginsAsync(cancellationToken);
+            int siteCount = policy.EffectiveOrigins.Count;
+            string siteLabel = siteCount == 1 ? "exam website" : "exam websites";
+
+            string probeTarget = policy.EffectiveOrigins.FirstOrDefault()
+                                 ?? _config?.Exam?.StartUrl
+                                 ?? "https://www.codechef.com";
+
+            ProbeResult? probeResult = null;
+            try
+            {
+                probeResult = await _probe.ExecuteAsync(
+                    ProbeType.AssessmentProvider,
+                    probeTarget,
+                    5000,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch { }
+
+            // Cloudflare WAF on LeetCode/HackerRank often returns HTTP 403/405 to non-browser HTTP probes,
+            // which still confirms TLS + server reachability.
+            bool reachable = probeResult != null && (probeResult.IsSuccess || probeResult.StatusCode is 403 or 405);
+
+            if (policy.UsedFallback)
+            {
+                return new PreflightItemProgress
+                {
+                    Id = PreflightCheckId.AssessmentService,
+                    Title = "Assessment service",
+                    Subtitle = $"{siteCount} default {siteLabel} ready (slow sync)",
+                    LatencyMs = probeResult?.LatencyMs ?? 0,
+                    State = PreflightCheckState.Warning
+                };
+            }
+
+            if (siteCount == 0)
+            {
+                return new PreflightItemProgress
+                {
+                    Id = PreflightCheckId.AssessmentService,
+                    Title = "Assessment service",
+                    Subtitle = "Exam policy synced (awaiting origins)",
+                    State = PreflightCheckState.Passed
+                };
+            }
+
+            if (!reachable)
+            {
+                // Never block or terminate launch on slow lab Wi-Fi once allowed origins are loaded in memory
+                return new PreflightItemProgress
+                {
+                    Id = PreflightCheckId.AssessmentService,
+                    Title = "Assessment service",
+                    Subtitle = $"{siteCount} {siteLabel} synced (slow response)",
+                    LatencyMs = probeResult?.LatencyMs ?? 0,
+                    State = PreflightCheckState.Warning
+                };
+            }
+
+            return new PreflightItemProgress
+            {
+                Id = PreflightCheckId.AssessmentService,
+                Title = "Assessment service",
+                Subtitle = $"{siteCount} {siteLabel} ready",
+                LatencyMs = probeResult!.LatencyMs,
+                State = PreflightCheckState.Passed
+            };
+        }
+
         string targetUrl = _config?.Exam?.StartUrl ?? "https://www.codechef.com";
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
@@ -426,7 +504,7 @@ public sealed class EnvironmentPreflightService : IEnvironmentPreflightService
                 4000,
                 cancellationToken);
 
-            if (probeResult.IsSuccess)
+            if (probeResult.IsSuccess || probeResult.StatusCode is 403 or 405)
             {
                 return new PreflightItemProgress
                 {

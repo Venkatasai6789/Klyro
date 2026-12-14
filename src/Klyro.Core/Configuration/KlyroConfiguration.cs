@@ -155,14 +155,16 @@ public sealed class BrowserOptions
     [JsonPropertyName("allowedOrigins")]
     public List<string> AllowedOrigins { get; set; } = new()
     {
+        "https://leetcode.com",
+        "https://www.leetcode.com",
+        "https://assets.leetcode.com",
         "https://www.codechef.com",
         "https://codechef.com",
         "https://cdn.codechef.com",
         "https://campus.codechef.com",
-        "https://discuss.codechef.com",
-        "https://docs.google.com",
-        "https://forms.gle",
-        "https://forms.google.com",
+        "https://www.hackerrank.com",
+        "https://hackerrank.com",
+        "https://challenges.cloudflare.com",
         "https://accounts.google.com",
         "https://accounts.google.co.in",
         "https://myaccount.google.com",

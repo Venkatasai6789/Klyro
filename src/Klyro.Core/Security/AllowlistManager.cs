@@ -10,7 +10,7 @@ namespace Klyro.Core.Security;
 /// </summary>
 public sealed class AllowlistManager
 {
-    private readonly HashSet<UriOrigin> _examAllowedOrigins = new();
+    private volatile HashSet<UriOrigin> _examAllowedOrigins = new();
     private readonly HashSet<UriOrigin> _recoveryAllowedOrigins = new();
     private readonly HashSet<UriOrigin> _approvedDownloadOrigins = new();
     private readonly bool _strictHttps;
@@ -20,9 +20,34 @@ public sealed class AllowlistManager
         ArgumentNullException.ThrowIfNull(config);
         _strictHttps = !string.Equals(config.Application.Environment, "Development", StringComparison.OrdinalIgnoreCase);
 
-        PopulateOrigins(config.Browser.AllowedOrigins, _examAllowedOrigins);
+        var initialExamOrigins = new HashSet<UriOrigin>();
+        PopulateOrigins(config.Browser.AllowedOrigins, initialExamOrigins);
+        _examAllowedOrigins = initialExamOrigins;
+
         PopulateOrigins(config.Browser.RecoveryAllowedOrigins, _recoveryAllowedOrigins);
         PopulateOrigins(config.Browser.ApprovedDownloadOrigins, _approvedDownloadOrigins);
+    }
+
+    /// <summary>
+    /// Thread-safely hot-swaps the active exam origin allowlist in memory (used during Preflight Check #4
+    /// and real-time mid-exam REFRESH_ORIGINS updates without restarting the browser).
+    /// </summary>
+    public void UpdateExamAllowedOrigins(IEnumerable<string> origins)
+    {
+        var next = new HashSet<UriOrigin>();
+        if (origins != null)
+        {
+            PopulateOrigins(origins, next);
+        }
+        _examAllowedOrigins = next;
+    }
+
+    /// <summary>
+    /// Returns a snapshot of currently active exam origin strings for diagnostics and testing.
+    /// </summary>
+    public IReadOnlyList<string> GetActiveExamOrigins()
+    {
+        return _examAllowedOrigins.Select(o => o.ToString()).ToList();
     }
 
     private static void PopulateOrigins(IEnumerable<string> source, HashSet<UriOrigin> target)
