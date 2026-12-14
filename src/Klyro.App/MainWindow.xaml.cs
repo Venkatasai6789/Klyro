@@ -1,9 +1,12 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Windows.Graphics;
+using Klyro.Core.Authentication;
 using Klyro.Core.Persistence;
 using Klyro.Core.Security;
 
@@ -36,6 +39,7 @@ public sealed partial class MainWindow : Window
     private readonly KeyboardHookManager _keyboardHook = new();
     private readonly TouchpadGestureGuard _touchpadGestureGuard = new();
     private int _locksReleased;
+    private int _remoteExitInProgress;
     private bool _isFirstRun;
     private bool _isFullScreenConfigured;
 
@@ -136,7 +140,15 @@ public sealed partial class MainWindow : Window
         // Intercept closing attempts to require Invigilator PIN authorization during active exams
         AppWindow.Closing += AppWindow_Closing;
         AppWindow.Destroying += (s, e) => { ReleaseSecurityLocksForExit(); App.ExitCompletely(); };
-        Closed += (s, e) => { ReleaseSecurityLocksForExit(); App.ExitCompletely(); };
+        Closed += (s, e) =>
+        {
+            FirebaseAuthSessionService.Shared.RemoteExitRequested -= OnRemoteExitRequested;
+            ReleaseSecurityLocksForExit();
+            App.ExitCompletely();
+        };
+
+        // Subscribe to real-time remote exit commands issued by Super Admin / Faculty Admin in Klyro Admin
+        FirebaseAuthSessionService.Shared.RemoteExitRequested += OnRemoteExitRequested;
 
         // Always boot through LaunchPage (Screen 1 Startup & Diagnostic Pipeline) for both new and existing users.
         // Returning candidates execute preflight verification before entering the exam view.
@@ -393,5 +405,75 @@ public sealed partial class MainWindow : Window
         // When authorized to exit, ensure settings are restored and entire process terminates cleanly
         ReleaseSecurityLocksForExit();
         App.ExitCompletely();
+    }
+
+    private void OnRemoteExitRequested(object? sender, RemoteExitCommandEventArgs e)
+    {
+        if (Interlocked.Exchange(ref _remoteExitInProgress, 1) == 1)
+        {
+            return;
+        }
+
+        int delaySeconds = Math.Clamp(e.DelaySeconds, 0, 15);
+        string reason = string.IsNullOrWhiteSpace(e.Reason)
+            ? "Ended remotely by examination administrator."
+            : e.Reason.Trim();
+
+        try
+        {
+            string bootLog = Path.Combine(AppContext.BaseDirectory, "boot.log");
+            File.AppendAllText(bootLog, $"[{DateTime.UtcNow:O}] [MainWindow] Remote EXIT command received ({e.CommandId}) by {e.IssuedBy}: {reason}. Exiting in {delaySeconds}s.\n");
+        }
+        catch { }
+
+        // Hard fail-safe background thread in case UI thread is blocked during countdown
+        var failsafe = new Thread(() =>
+        {
+            try { Thread.Sleep(TimeSpan.FromSeconds(delaySeconds + 3)); } catch { }
+            try { ReleaseSecurityLocksForExit(); } catch { }
+            try { App.ExitCompletely(); } catch { }
+        })
+        {
+            IsBackground = true,
+            Name = "Klyro_RemoteExit_Failsafe"
+        };
+        failsafe.Start();
+
+        bool enqueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, async () =>
+        {
+            try
+            {
+                RemoteExitReasonText.Text = reason;
+                RemoteExitCountdownText.Text = delaySeconds > 0
+                    ? $"Closing Klyro in {delaySeconds}s\u2026"
+                    : "Closing Klyro now\u2026";
+                RemoteExitOverlay.Visibility = Visibility.Visible;
+
+                if (RootFrame.Content is MainPage activeMainPage)
+                {
+                    activeMainPage.PrepareForRemoteExit();
+                }
+
+                for (int remaining = delaySeconds; remaining > 0; remaining--)
+                {
+                    RemoteExitCountdownText.Text = $"Closing Klyro in {remaining}s\u2026";
+                    await Task.Delay(1000);
+                }
+
+                RemoteExitCountdownText.Text = "Closing Klyro now\u2026";
+            }
+            catch { }
+            finally
+            {
+                ReleaseSecurityLocksForExit();
+                App.ExitCompletely();
+            }
+        });
+
+        if (!enqueued)
+        {
+            ReleaseSecurityLocksForExit();
+            App.ExitCompletely();
+        }
     }
 }

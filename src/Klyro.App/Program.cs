@@ -143,6 +143,9 @@ public static class Program
                     var onboardingFile = Path.Combine(klyroDir, "onboarding_state.json");
                     if (File.Exists(onboardingFile)) File.Delete(onboardingFile);
 
+                    var firebaseAuthFile = Path.Combine(klyroDir, "auth_session.dat");
+                    if (File.Exists(firebaseAuthFile)) File.Delete(firebaseAuthFile);
+
                     var sessionFile = Path.Combine(klyroDir, "session_recovery.json");
                     if (File.Exists(sessionFile)) File.Delete(sessionFile);
 

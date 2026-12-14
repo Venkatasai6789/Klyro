@@ -1883,7 +1883,7 @@
                                 </Border>
                                 <StackPanel VerticalAlignment="Center" Spacing="2">
                                     <TextBlock Text="Invigilator Authorization" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="18" FontWeight="Bold" CharacterSpacing="-18" Foreground="{ThemeResource InkPrimaryBrush}" />
-                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                    <TextBlock x:Name="PinModalSubtitleText" Text="Enter proctor PIN to exit" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
                                 </StackPanel>
                             </StackPanel>
 

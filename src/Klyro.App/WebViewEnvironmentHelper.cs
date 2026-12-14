@@ -80,6 +80,51 @@ public static class WebViewEnvironmentHelper
     }
 
     /// <summary>
+    /// Applies Chrome desktop Client Hints (Sec-CH-UA / platform metadata) via CDP
+    /// so Google's OAuth 2.0 consent flow treats the embedded auth surface identically to desktop Chrome.
+    /// </summary>
+    public static async Task ApplyChromeUserAgentOverrideAsync(CoreWebView2? coreWebView2)
+    {
+        if (coreWebView2 == null)
+        {
+            return;
+        }
+
+        try
+        {
+            const string cdpPayload = """
+                {
+                  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "acceptLanguage": "en-US,en;q=0.9",
+                  "platform": "Win32",
+                  "userAgentMetadata": {
+                    "brands": [
+                      { "brand": "Google Chrome", "version": "131" },
+                      { "brand": "Chromium", "version": "131" },
+                      { "brand": "Not_A Brand", "version": "24" }
+                    ],
+                    "fullVersionList": [
+                      { "brand": "Google Chrome", "version": "131.0.6778.205" },
+                      { "brand": "Chromium", "version": "131.0.6778.205" },
+                      { "brand": "Not_A Brand", "version": "24.0.0.0" }
+                    ],
+                    "fullVersion": "131.0.6778.205",
+                    "platform": "Windows",
+                    "platformVersion": "15.0.0",
+                    "architecture": "x86",
+                    "model": "",
+                    "mobile": false,
+                    "bitness": "64",
+                    "wow64": false
+                  }
+                }
+                """;
+            await coreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setUserAgentOverride", cdpPayload);
+        }
+        catch { }
+    }
+
+    /// <summary>
     /// Checks whether the shared Exam WebView2 profile currently holds active Google authentication
     /// session cookies (enabling 1-click Google SSO on CodeChef and Google Forms).
     /// </summary>

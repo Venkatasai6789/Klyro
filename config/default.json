@@ -74,5 +74,16 @@
       "http://172.16.103.254:8090",
       "http://172.16.103.254"
     ]
+  },
+  "firebase": {
+    "enabled": true,
+    "apiKey": "AIzaSyDSKr1TRBfXTT8YbnmQ5baq1Gu_yL6PHgU",
+    "authDomain": "klyro-exam-admin.firebaseapp.com",
+    "databaseUrl": "https://klyro-exam-admin-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "projectId": "klyro-exam-admin",
+    "desktopAuthUrl": "https://klyro-exam-admin.firebaseapp.com/desktop-auth.html",
+    "tokenRefreshIntervalMinutes": 50,
+    "maxSessionDurationMinutes": 180,
+    "requireStrictPreEnrollment": true
   }
 }

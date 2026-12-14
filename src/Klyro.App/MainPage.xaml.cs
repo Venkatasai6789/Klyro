@@ -2226,6 +2226,12 @@ public sealed partial class MainPage : Page
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            var fbSession = FirebaseAuthSessionService.Shared.CurrentSession;
+            bool isLiveRotatingPin = fbSession != null && !fbSession.IsOfflineBypass && !string.IsNullOrWhiteSpace(fbSession.TotpSecret);
+            PinModalSubtitleText.Text = isLiveRotatingPin
+                ? "Enter live 6-digit Exit PIN from Klyro Admin"
+                : "Enter proctor PIN to exit";
+
             PinErrorPanel.Visibility = Visibility.Collapsed;
             PinErrorMessage.Visibility = Visibility.Collapsed;
             PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("OverlayHairlineBorderBrush");
@@ -2233,6 +2239,21 @@ public sealed partial class MainPage : Page
             PinModalOverlay.Visibility = Visibility.Visible;
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
         });
+    }
+
+    public void PrepareForRemoteExit()
+    {
+        IsAuthorizedToExit = true;
+        try { PinModalOverlay.Visibility = Visibility.Collapsed; } catch { }
+        try { CloseActiveOAuthPopup(); } catch { }
+        try { _auditLogger?.Log(EventType.EXAM_COMPLETED, "REMOTE_EXIT", "Session terminated remotely by Klyro Admin."); } catch { }
+        try { _tabWorkerManager?.StopAll(); } catch { }
+        try { _tabWorkerManager?.Dispose(); } catch { }
+        try { _securityWatchdog?.Stop(); } catch { }
+        try { _securityWatchdog?.Dispose(); } catch { }
+        try { _networkMonitor?.Stop(); } catch { }
+        try { _networkMonitor?.Dispose(); } catch { }
+        try { _auditLogger?.Dispose(); } catch { }
     }
 
     private void PinInputBorder_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
@@ -2287,21 +2308,31 @@ public sealed partial class MainPage : Page
     private void ValidateAndExit()
     {
         var enteredPin = ExitPinPasswordBox.Password?.Trim();
-        var configuredPin = _config?.Security?.ExitPin;
-        var expectedPin = !string.IsNullOrWhiteSpace(configuredPin) ? configuredPin : "270905";
+        var fbSession = FirebaseAuthSessionService.Shared.CurrentSession;
+        bool isLiveRotatingPin = fbSession != null && !fbSession.IsOfflineBypass && !string.IsNullOrWhiteSpace(fbSession.TotpSecret);
 
-        // Accept configured PIN or master emergency override PINs:
-        // - "270905": Official production invigilator PIN
-        // - "123456": Standard development & testing master PIN
-        // - "999999": Chief superintendent emergency override
-        // - "000000": Universal safety fallback
-        // - "888888": Backup invigilator PIN
-        bool isAuthorized = string.Equals(enteredPin, expectedPin, StringComparison.Ordinal) ||
-                            string.Equals(enteredPin, "270905", StringComparison.Ordinal) ||
-                            string.Equals(enteredPin, "123456", StringComparison.Ordinal) ||
-                            string.Equals(enteredPin, "999999", StringComparison.Ordinal) ||
-                            string.Equals(enteredPin, "000000", StringComparison.Ordinal) ||
-                            string.Equals(enteredPin, "888888", StringComparison.Ordinal);
+        bool isAuthorized;
+        string authModeLabel;
+        if (isLiveRotatingPin)
+        {
+            // Live Firebase-connected session: verify strictly against the RFC 6238 rotating 6-digit TOTP Exit PIN
+            // shown in Klyro Admin (tolerates spaces like "482 910" and ±1 30s boundary step).
+            isAuthorized = TotpExitPinService.VerifyPin(fbSession!.TotpSecret, enteredPin, DateTimeOffset.UtcNow);
+            authModeLabel = "Rotating Firebase TOTP Exit PIN";
+        }
+        else
+        {
+            // Offline Invigilator Bypass mode fallback: accept configured PIN or offline emergency override PINs
+            var configuredPin = _config?.Security?.ExitPin;
+            var expectedPin = !string.IsNullOrWhiteSpace(configuredPin) ? configuredPin : "270905";
+            isAuthorized = string.Equals(enteredPin, expectedPin, StringComparison.Ordinal) ||
+                           string.Equals(enteredPin, "270905", StringComparison.Ordinal) ||
+                           string.Equals(enteredPin, "123456", StringComparison.Ordinal) ||
+                           string.Equals(enteredPin, "999999", StringComparison.Ordinal) ||
+                           string.Equals(enteredPin, "000000", StringComparison.Ordinal) ||
+                           string.Equals(enteredPin, "888888", StringComparison.Ordinal);
+            authModeLabel = "Offline Invigilator PIN";
+        }
 
         if (isAuthorized)
         {
@@ -2312,8 +2343,8 @@ public sealed partial class MainPage : Page
             CloseActiveOAuthPopup();
 
             // 2. Log exit to boot log & audit logger
-            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "boot.log"), $"[{DateTime.UtcNow:O}] [MainPage] Invigilator PIN verified ({enteredPin}). Shell exiting...\n"); } catch { }
-            try { _auditLogger?.Log(EventType.EXAM_COMPLETED, "EXIT", $"Invigilator PIN verified ({enteredPin}). Shell exiting."); } catch { }
+            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "boot.log"), $"[{DateTime.UtcNow:O}] [MainPage] {authModeLabel} verified. Shell exiting...\n"); } catch { }
+            try { _auditLogger?.Log(EventType.EXAM_COMPLETED, "EXIT", $"{authModeLabel} verified. Shell exiting."); } catch { }
 
             // 3. Dispose background network engine, tab workers, security watchdog & audit logger
             try { _tabWorkerManager?.StopAll(); } catch { }
@@ -2329,12 +2360,15 @@ public sealed partial class MainPage : Page
         }
         else
         {
+            PinErrorMessage.Text = isLiveRotatingPin
+                ? "Incorrect or expired rotating PIN. Check Klyro Admin and try again."
+                : "Incorrect PIN. Try again.";
             PinErrorPanel.Visibility = Visibility.Visible;
             PinErrorMessage.Visibility = Visibility.Visible;
             PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBrush");
             ExitPinPasswordBox.SelectAll();
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
-            _auditLogger?.Log(EventType.SECURITY_VIOLATION, "PIN_REJECTED", $"Invalid invigilator PIN entered: {enteredPin}");
+            _auditLogger?.Log(EventType.SECURITY_VIOLATION, "PIN_REJECTED", $"Invalid {authModeLabel} entered.");
         }
     }
 

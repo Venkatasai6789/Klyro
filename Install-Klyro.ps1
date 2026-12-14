@@ -77,7 +77,7 @@ Write-Host "==========================================================" -Foregro
 
 # 1. Stop any running Klyro processes before building or deploying
 Write-Host "[1/3] Checking running processes..." -ForegroundColor Yellow
-Get-Process -Name "Klyro*", "msedgewebview2*" -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name "Klyro*" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 600
 
 # 2. Ensure application binaries and installer are compiled
@@ -95,7 +95,7 @@ if (-not $shouldPublish) {
 
 if ($shouldPublish) {
     Write-Host "Publishing Klyro self-contained binaries to artifacts\publish ($Configuration)..." -ForegroundColor Gray
-    & $dotnet publish $appProj -c $Configuration -r win-x64 --self-contained true -o $sourcePublish
+    & $dotnet publish $appProj -c $Configuration -r win-x64 -p:Platform=x64 --self-contained true -o $sourcePublish
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE"
     }
@@ -103,23 +103,25 @@ if ($shouldPublish) {
     Write-Host "Published binaries are up to date ($publishedExe)." -ForegroundColor Gray
 }
 
-$shouldBuildInstaller = $Force -or (-not (Test-Path $installerExe))
-if (-not $shouldBuildInstaller) {
-    $latestInstallerSource = Get-ChildItem -Recurse (Join-Path $PSScriptRoot "src\Klyro.Installer") | Measure-Object -Property LastWriteTime -Maximum
-    $instExeTime = (Get-Item $installerExe).LastWriteTime
-    if ($latestInstallerSource.Maximum -gt $instExeTime) {
-        $shouldBuildInstaller = $true
+if (-not ($Silent -or $NoGui)) {
+    $shouldBuildInstaller = $Force -or (-not (Test-Path $installerExe))
+    if (-not $shouldBuildInstaller) {
+        $latestInstallerSource = Get-ChildItem -Recurse (Join-Path $PSScriptRoot "src\Klyro.Installer") | Measure-Object -Property LastWriteTime -Maximum
+        $instExeTime = (Get-Item $installerExe).LastWriteTime
+        if ($latestInstallerSource.Maximum -gt $instExeTime) {
+            $shouldBuildInstaller = $true
+        }
     }
-}
 
-if ($shouldBuildInstaller) {
-    Write-Host "Compiling Klyro Setup Wizard..." -ForegroundColor Gray
-    & $dotnet build $installerProj -c Debug
-    if ($LASTEXITCODE -ne 0) {
-        throw "Installer build failed with exit code $LASTEXITCODE"
+    if ($shouldBuildInstaller) {
+        Write-Host "Compiling Klyro Setup Wizard..." -ForegroundColor Gray
+        & $dotnet build $installerProj -c Debug
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installer build failed with exit code $LASTEXITCODE"
+        }
+    } else {
+        Write-Host "Installer executable is up to date ($installerExe)." -ForegroundColor Gray
     }
-} else {
-    Write-Host "Installer executable is up to date ($installerExe)." -ForegroundColor Gray
 }
 
 # 3. Launch Setup Experience

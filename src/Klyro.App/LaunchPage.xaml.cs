@@ -36,6 +36,8 @@ public sealed partial class LaunchPage : Page
     private bool _isCampusPortalInitialized = false;
     private bool _isGoogleAuthInitialized = false;
     private bool _isAuthCompleted = false;
+    private bool _isVerifyingFirebaseAuth = false;
+    private bool _clearCookiesBeforeNextSignIn = false;
     private bool _isExtractingProfileFromWebView = false;
     private bool _hasEnteredGoogleSignInFlow = false;
     private string? _lastObservedEmailInWebView;
@@ -76,6 +78,8 @@ public sealed partial class LaunchPage : Page
         try
         {
             _preflightService = new EnvironmentPreflightService(_config);
+            FirebaseAuthSessionService.Shared.Configure(_config.Firebase);
+            FirebaseAuthSessionService.Shared.StatusLogged += OnFirebaseAuthStatusLogged;
             InitializeComponent();
             KeyDown += (s, e) =>
             {
@@ -101,8 +105,14 @@ public sealed partial class LaunchPage : Page
     private void LaunchPage_Unloaded(object sender, RoutedEventArgs e)
     {
         KlyroThemeManager.ThemeChanged -= OnThemeChanged;
+        FirebaseAuthSessionService.Shared.StatusLogged -= OnFirebaseAuthStatusLogged;
         _startupCts?.Cancel();
         _preflightCts?.Cancel();
+    }
+
+    private void OnFirebaseAuthStatusLogged(object? sender, string message)
+    {
+        PageLog($"[FirebaseAuth] {message}");
     }
 
     private void OnThemeChanged(object? sender, ElementTheme effectiveTheme)
@@ -723,14 +733,66 @@ public sealed partial class LaunchPage : Page
                 }
 
                 // UX Routing Decision:
-                // Returning Candidate -> Persistent Profiles\Exam Google session stays active until Sign Out/Switch;
-                //                        go directly to Screen 05 (Prepare your environment)
+                // Returning Candidate -> Re-verify Firebase token & strict RTDB enrollment silently;
+                //                        if enrolled, sync live session and jump to Screen 05 (Prepare your environment).
+                //                        If revoked, block on Screen 03 with Authorization Denied overlay.
+                //                        If no DPAPI token exists yet, route to Screen 03 for single-step sign-in.
                 // New Candidate       -> Transition to Screen 02 (Welcome)
                 if (IsExistingUser(out var existingCandidate) && existingCandidate != null)
                 {
-                    PageLog($"Existing candidate detected: {existingCandidate.Email} ({existingCandidate.DisplayName}). Navigating directly to Screen 05 (Prepare your environment)...");
-                    _currentUser = existingCandidate;
-                    await TransitionStartupToPreflightPrepareAsync(screenshotWelcomePath);
+                    if (_config.Firebase.Enabled)
+                    {
+                        PageLog($"Existing candidate detected: {existingCandidate.Email}. Verifying Firebase token and strict RTDB enrollment...");
+                        UpdateProgress(98, "Verifying exam authorization...");
+                        var (restoredSession, enrollment) = await FirebaseAuthSessionService.Shared
+                            .TryRestoreAndVerifyReturningSessionAsync(existingCandidate.Email);
+
+                        if (restoredSession != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(restoredSession.DisplayName))
+                            {
+                                existingCandidate.DisplayName = restoredSession.DisplayName;
+                            }
+                            if (!string.IsNullOrWhiteSpace(restoredSession.Uid))
+                            {
+                                existingCandidate.Id = restoredSession.Uid;
+                            }
+                            _currentUser = existingCandidate;
+                            _onboardingStore.SaveAuthenticatedUser(existingCandidate);
+                            PageLog($"Returning candidate {existingCandidate.Email} silently verified and synced live to Firebase RTDB.");
+                            await TransitionStartupToPreflightPrepareAsync(screenshotWelcomePath);
+                        }
+                        else if (_config.Firebase.RequireStrictPreEnrollment &&
+                                 enrollment != null &&
+                                 !enrollment.IsEnrolled &&
+                                 !enrollment.IsNetworkError)
+                        {
+                            PageLog($"Returning candidate {existingCandidate.Email} is no longer enrolled in Super Admin roster. Blocking launch.");
+                            _onboardingStore.Reset();
+                            _currentUser = null;
+                            _clearCookiesBeforeNextSignIn = true;
+                            await TransitionStartupToAccountSetupAsync();
+                            ShowUnauthorizedAccessOverlay(existingCandidate.Email, enrollment.FailureReason);
+                        }
+                        else
+                        {
+                            PageLog($"Returning candidate {existingCandidate.Email} requires single-step Firebase sign-in (no active DPAPI token or network interruption).");
+                            _currentUser = null;
+                            await TransitionStartupToAccountSetupAsync();
+                            if (enrollment?.IsNetworkError == true)
+                            {
+                                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                                GoogleAuthErrorTitle.Text = "Verification Needed";
+                                GoogleAuthErrorMessage.Text = "Unable to verify your exam authorization automatically. Check your internet connection and sign in again.";
+                            }
+                        }
+                    }
+                    else
+                    {
+                        PageLog($"Existing candidate detected: {existingCandidate.Email} ({existingCandidate.DisplayName}). Navigating directly to Screen 05 (Prepare your environment)...");
+                        _currentUser = existingCandidate;
+                        await TransitionStartupToPreflightPrepareAsync(screenshotWelcomePath);
+                    }
                 }
                 else
                 {
@@ -1396,6 +1458,26 @@ public sealed partial class LaunchPage : Page
         await AnimateStateTransitionAsync(WelcomeStateGrid, AccountConnectedStateGrid, StartupScreenBg, GoogleSigninBg, KlyroBrandLogo);
     }
 
+    private async Task TransitionStartupToAccountSetupAsync()
+    {
+        PageLog("Transitioning directly from Screen 01 (Startup) to Screen 03 (Account Setup)...");
+        try
+        {
+            await AnimateStateTransitionAsync(StartupStateGrid, AccountSetupStateGrid, StartupScreenBg, GoogleSigninBg, KlyroBrandLogo);
+            PageLog("Screen 03 (Account Setup) transition complete from startup.");
+        }
+        catch (Exception ex)
+        {
+            PageLog($"TransitionStartupToAccountSetupAsync error: {ex}");
+            StartupStateGrid.Visibility = Visibility.Collapsed;
+            StartupScreenBg.Opacity = 0.0;
+            KlyroBrandLogo.Opacity = 0.0;
+            GoogleSigninBg.Opacity = 1.0;
+            AccountSetupStateGrid.Visibility = Visibility.Visible;
+            AccountSetupStateGrid.Opacity = 1.0;
+        }
+    }
+
     private async Task TransitionToAccountSetupAsync(string? screenshotScreen3Path)
     {
         PageLog("Transitioning from Screen 2 to Screen 3 (Account Setup)...");
@@ -1434,6 +1516,7 @@ public sealed partial class LaunchPage : Page
         PageLog("Continue with Google clicked — launching single-step persistent WebView2 sign-in.");
         GoogleAuthErrorCard.Visibility = Visibility.Collapsed;
         CampusPortalOverlay.Visibility = Visibility.Collapsed;
+        UnauthorizedAccessOverlay.Visibility = Visibility.Collapsed;
 
         if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
         {
@@ -1455,6 +1538,7 @@ public sealed partial class LaunchPage : Page
                 if (GoogleAuthWebView.CoreWebView2 != null)
                 {
                     WebViewEnvironmentHelper.ConfigureStandardSettings(GoogleAuthWebView.CoreWebView2.Settings, false);
+                    await WebViewEnvironmentHelper.ApplyChromeUserAgentOverrideAsync(GoogleAuthWebView.CoreWebView2);
                     KlyroThemeManager.ApplyToWebView(GoogleAuthWebView.CoreWebView2);
 
                     GoogleAuthWebView.CoreWebView2.NavigationStarting += GoogleAuthWebView_NavigationStarting;
@@ -1559,9 +1643,8 @@ public sealed partial class LaunchPage : Page
                 _isGoogleAuthInitialized = true;
             }
 
-            SetGoogleAuthOverlayHeader("Sign in with Google", "accounts.google.com");
-
             GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
+            GoogleWebViewLoadingText.Text = "Connecting securely...";
             GoogleWebViewLoading.Visibility = Visibility.Visible;
             GoogleAuthOverlay.Visibility = Visibility.Visible;
             GoogleAuthOverlay.Opacity = 1.0;
@@ -1571,29 +1654,60 @@ public sealed partial class LaunchPage : Page
             _lastCapturedAvatarUrl = null;
             _lastCapturedAvatarBytes = null;
             _isAuthCompleted = false;
+            _isVerifyingFirebaseAuth = false;
             _isExtractingProfileFromWebView = false;
             _hasEnteredGoogleSignInFlow = !_isAccountSwitching;
 
-            string continueUrl = Uri.EscapeDataString("https://myaccount.google.com/");
-            string authUrl;
-            if (_isAccountSwitching)
+            if (_clearCookiesBeforeNextSignIn && GoogleAuthWebView.CoreWebView2 != null)
             {
-                authUrl = $"https://accounts.google.com/AccountChooser?continue={continueUrl}";
+                WebViewEnvironmentHelper.ClearAllWebSessionCookies(GoogleAuthWebView.CoreWebView2);
+                _clearCookiesBeforeNextSignIn = false;
+                PageLog("Cleared previous unauthorized WebView2 session cookies before fresh sign-in.");
+            }
+
+            string authUrl;
+            if (_config.Firebase.Enabled)
+            {
+                SetGoogleAuthOverlayHeader("Sign in with Google", _config.Firebase.AuthDomain);
+
+                string? chromeLoginHint = null;
+                if (!_isAccountSwitching)
+                {
+                    var chromeProfile = await Task.Run(() => ChromeProfileMetadataReader.DetectPrimaryGoogleProfile());
+                    if (chromeProfile != null && GoogleIdentityValidator.IsValidGoogleEmail(chromeProfile.Email))
+                    {
+                        chromeLoginHint = chromeProfile.Email;
+                        _lastObservedEmailInWebView = chromeProfile.Email;
+                        _lastObservedNameInWebView = chromeProfile.DisplayName;
+                        PageLog($"Passing login_hint from local Chrome metadata to single-step Firebase bridge: {chromeProfile.Email}");
+                    }
+                }
+
+                authUrl = FirebaseAuthSessionService.Shared.BuildDesktopAuthUrl(_isAccountSwitching, chromeLoginHint);
             }
             else
             {
-                // Safely inspect non-secret local Chrome JSON metadata to pre-fill Chrome email on first sign-in.
-                var chromeProfile = await Task.Run(() => ChromeProfileMetadataReader.DetectPrimaryGoogleProfile());
-                if (chromeProfile != null && GoogleIdentityValidator.IsValidGoogleEmail(chromeProfile.Email))
+                SetGoogleAuthOverlayHeader("Sign in with Google", "accounts.google.com");
+
+                string continueUrl = Uri.EscapeDataString("https://myaccount.google.com/");
+                if (_isAccountSwitching)
                 {
-                    _lastObservedEmailInWebView = chromeProfile.Email;
-                    _lastObservedNameInWebView = chromeProfile.DisplayName;
-                    authUrl = $"https://accounts.google.com/ServiceLogin?Email={Uri.EscapeDataString(chromeProfile.Email)}&continue={continueUrl}";
-                    PageLog($"Pre-filling first-time Google Sign-In from Chrome metadata: {chromeProfile.Email}");
+                    authUrl = $"https://accounts.google.com/AccountChooser?continue={continueUrl}";
                 }
                 else
                 {
-                    authUrl = $"https://accounts.google.com/ServiceLogin?continue={continueUrl}";
+                    var chromeProfile = await Task.Run(() => ChromeProfileMetadataReader.DetectPrimaryGoogleProfile());
+                    if (chromeProfile != null && GoogleIdentityValidator.IsValidGoogleEmail(chromeProfile.Email))
+                    {
+                        _lastObservedEmailInWebView = chromeProfile.Email;
+                        _lastObservedNameInWebView = chromeProfile.DisplayName;
+                        authUrl = $"https://accounts.google.com/ServiceLogin?Email={Uri.EscapeDataString(chromeProfile.Email)}&continue={continueUrl}";
+                        PageLog($"Pre-filling first-time Google Sign-In from Chrome metadata: {chromeProfile.Email}");
+                    }
+                    else
+                    {
+                        authUrl = $"https://accounts.google.com/ServiceLogin?continue={continueUrl}";
+                    }
                 }
             }
 
@@ -1614,16 +1728,24 @@ public sealed partial class LaunchPage : Page
     private void GoogleAuthWebView_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
         PageLog($"GoogleAuth navigating to: {e.Uri}");
-        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
-            uri.Host.Contains("accounts.google.", StringComparison.OrdinalIgnoreCase))
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri))
         {
-            string path = uri.AbsolutePath;
-            if (path.Contains("AccountChooser", StringComparison.OrdinalIgnoreCase) ||
-                path.Contains("ServiceLogin", StringComparison.OrdinalIgnoreCase) ||
-                path.Contains("/v3/signin", StringComparison.OrdinalIgnoreCase) ||
-                path.Contains("AddSession", StringComparison.OrdinalIgnoreCase))
+            if (_config.Firebase.Enabled && !string.IsNullOrWhiteSpace(uri.Host))
             {
-                _hasEnteredGoogleSignInFlow = true;
+                SetGoogleAuthOverlayHeader("Sign in with Google", uri.Host);
+            }
+
+            if (uri.Host.Contains("accounts.google.", StringComparison.OrdinalIgnoreCase))
+            {
+                string path = uri.AbsolutePath;
+                if (path.Contains("AccountChooser", StringComparison.OrdinalIgnoreCase) ||
+                    path.Contains("ServiceLogin", StringComparison.OrdinalIgnoreCase) ||
+                    path.Contains("/v3/signin", StringComparison.OrdinalIgnoreCase) ||
+                    path.Contains("/o/oauth2", StringComparison.OrdinalIgnoreCase) ||
+                    path.Contains("AddSession", StringComparison.OrdinalIgnoreCase))
+                {
+                    _hasEnteredGoogleSignInFlow = true;
+                }
             }
         }
         _ = ProbeAndCaptureEmailFromWebViewAsync();
@@ -1631,9 +1753,19 @@ public sealed partial class LaunchPage : Page
 
     private void GoogleAuthWebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
-        GoogleWebViewLoading.Visibility = Visibility.Collapsed;
+        if (!_isVerifyingFirebaseAuth)
+        {
+            GoogleWebViewLoading.Visibility = Visibility.Collapsed;
+        }
         if (!e.IsSuccess)
         {
+            // During single-step OAuth redirects (desktop-auth.html -> accounts.google.com -> __/auth/handler),
+            // JavaScript location redirects cancel the superseded navigation with OperationCanceled.
+            if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+            {
+                PageLog("GoogleAuth navigation superseded by redirect (OperationCanceled) — continuing normally.");
+                return;
+            }
             PageLog($"GoogleAuth navigation failed: Status={e.WebErrorStatus}");
             ShowGoogleAuthFallback(e.WebErrorStatus);
             return;
@@ -1659,7 +1791,62 @@ public sealed partial class LaunchPage : Page
             if (!root.TryGetProperty("type", out var typeElem)) return;
 
             string? msgType = typeElem.GetString();
-            if (msgType == "account_detected")
+            if (msgType == "firebase_auth")
+            {
+                if (!IsTrustedFirebaseBridgeSource(GoogleAuthWebView.CoreWebView2?.Source))
+                {
+                    PageLog($"Rejected untrusted firebase_auth message from source: {GoogleAuthWebView.CoreWebView2?.Source}");
+                    return;
+                }
+
+                string uid = root.TryGetProperty("uid", out var uidEl) ? (uidEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                string email = root.TryGetProperty("email", out var emEl) ? (emEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                bool emailVerified = root.TryGetProperty("emailVerified", out var evEl) && evEl.ValueKind == System.Text.Json.JsonValueKind.True;
+                string displayName = root.TryGetProperty("displayName", out var dnEl) ? (dnEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                string? photoUrl = root.TryGetProperty("photoUrl", out var phEl) && phEl.ValueKind == System.Text.Json.JsonValueKind.String ? phEl.GetString()?.Trim() : null;
+                string googleSub = root.TryGetProperty("googleSub", out var subEl) ? (subEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                string idToken = root.TryGetProperty("idToken", out var tokEl) ? (tokEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                string refreshToken = root.TryGetProperty("refreshToken", out var refEl) ? (refEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                long expiresAtMs = root.TryGetProperty("expiresAtMs", out var expEl) && expEl.TryGetInt64(out var parsedExp)
+                    ? parsedExp
+                    : DateTimeOffset.UtcNow.AddMinutes(55).ToUnixTimeMilliseconds();
+
+                _ = HandleFirebaseAuthSuccessAsync(uid, email, emailVerified, displayName, photoUrl, googleSub, idToken, refreshToken, expiresAtMs);
+                return;
+            }
+            else if (msgType == "firebase_auth_error")
+            {
+                if (!IsTrustedFirebaseBridgeSource(GoogleAuthWebView.CoreWebView2?.Source))
+                {
+                    return;
+                }
+
+                string errCode = root.TryGetProperty("code", out var codeEl) ? (codeEl.GetString() ?? string.Empty) : string.Empty;
+                string errMsg = root.TryGetProperty("message", out var msgEl) ? (msgEl.GetString() ?? string.Empty) : string.Empty;
+                PageLog($"Firebase single-step auth reported error [{errCode}]: {errMsg}");
+
+                CloseGoogleAuth();
+                RestoreUiAfterCancelledAuth();
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Sign-In Could Not Be Completed";
+                GoogleAuthErrorMessage.Text = errCode.Contains("network", StringComparison.OrdinalIgnoreCase)
+                    ? "Unable to connect to authentication servers. Check your internet connection and try again."
+                    : "Google sign-in could not be completed right now. Please try again or contact your invigilator.";
+                return;
+            }
+            else if (msgType == "firebase_auth_cancelled")
+            {
+                if (!IsTrustedFirebaseBridgeSource(GoogleAuthWebView.CoreWebView2?.Source))
+                {
+                    return;
+                }
+
+                PageLog("Firebase single-step auth cancelled by user.");
+                CloseGoogleAuth();
+                RestoreUiAfterCancelledAuth();
+                return;
+            }
+            else if (msgType == "account_detected")
             {
                 if (root.TryGetProperty("email", out var emailElem))
                 {
@@ -1835,10 +2022,19 @@ public sealed partial class LaunchPage : Page
     private void GoogleAuthFallbackRetry_Click(object sender, RoutedEventArgs e)
     {
         GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
+        GoogleWebViewLoadingText.Text = "Connecting securely...";
         GoogleWebViewLoading.Visibility = Visibility.Visible;
-        SetGoogleAuthOverlayHeader("Sign in with Google", "accounts.google.com");
-        string continueUrl = Uri.EscapeDataString("https://myaccount.google.com/");
-        GoogleAuthWebView.CoreWebView2?.Navigate($"https://accounts.google.com/ServiceLogin?continue={continueUrl}");
+        if (_config.Firebase.Enabled)
+        {
+            SetGoogleAuthOverlayHeader("Sign in with Google", _config.Firebase.AuthDomain);
+            GoogleAuthWebView.CoreWebView2?.Navigate(FirebaseAuthSessionService.Shared.BuildDesktopAuthUrl(forceAccountSwitch: true));
+        }
+        else
+        {
+            SetGoogleAuthOverlayHeader("Sign in with Google", "accounts.google.com");
+            string continueUrl = Uri.EscapeDataString("https://myaccount.google.com/");
+            GoogleAuthWebView.CoreWebView2?.Navigate($"https://accounts.google.com/ServiceLogin?continue={continueUrl}");
+        }
     }
 
     private void CloseGoogleAuth_Click(object sender, RoutedEventArgs e)
@@ -1849,6 +2045,7 @@ public sealed partial class LaunchPage : Page
 
     private void CloseGoogleAuth()
     {
+        _isVerifyingFirebaseAuth = false;
         _isExtractingProfileFromWebView = false;
         GoogleWebViewLoading.Visibility = Visibility.Collapsed;
         GoogleAuthFallbackOverlay.Visibility = Visibility.Collapsed;
@@ -1856,8 +2053,198 @@ public sealed partial class LaunchPage : Page
         GoogleAuthOverlay.Opacity = 0.0;
     }
 
+    private bool IsTrustedFirebaseBridgeSource(string? sourceUrl)
+    {
+        if (string.IsNullOrWhiteSpace(sourceUrl) || !Uri.TryCreate(sourceUrl, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string authDomain = (_config.Firebase.AuthDomain ?? string.Empty).Trim();
+        string projectId = (_config.Firebase.ProjectId ?? string.Empty).Trim();
+        return string.Equals(uri.Host, authDomain, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(projectId) &&
+                (string.Equals(uri.Host, $"{projectId}.firebaseapp.com", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.Host, $"{projectId}.web.app", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task HandleFirebaseAuthSuccessAsync(
+        string uid,
+        string email,
+        bool emailVerified,
+        string displayName,
+        string? photoUrl,
+        string googleSub,
+        string idToken,
+        string refreshToken,
+        long expiresAtMs)
+    {
+        if (_isVerifyingFirebaseAuth || (_isAuthCompleted && !_isAccountSwitching))
+        {
+            return;
+        }
+
+        _isVerifyingFirebaseAuth = true;
+        try
+        {
+            string normalizedEmail = FirebaseEmailKeyHelper.NormalizeEmail(email);
+            if (!GoogleIdentityValidator.IsValidGoogleEmail(normalizedEmail) || string.IsNullOrWhiteSpace(idToken))
+            {
+                PageLog($"Firebase single-step auth missing valid email or ID token ('{email}').");
+                CloseGoogleAuth();
+                RestoreUiAfterCancelledAuth();
+                GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                GoogleAuthErrorTitle.Text = "Verification Incomplete";
+                GoogleAuthErrorMessage.Text = "We could not verify your Google account identity. Please try signing in again.";
+                return;
+            }
+
+            GoogleWebViewLoadingText.Text = "Verifying exam authorization...";
+            GoogleWebViewLoading.Visibility = Visibility.Visible;
+
+            var enrollment = await FirebaseAuthSessionService.Shared.VerifyStudentEnrollmentAsync(normalizedEmail, idToken);
+
+            if (_config.Firebase.RequireStrictPreEnrollment && !enrollment.IsEnrolled)
+            {
+                if (enrollment.IsNetworkError)
+                {
+                    PageLog($"Strict pre-enrollment verification network error for {normalizedEmail}: {enrollment.FailureReason}");
+                    CloseGoogleAuth();
+                    RestoreUiAfterCancelledAuth();
+                    GoogleAuthErrorCard.Visibility = Visibility.Visible;
+                    GoogleAuthErrorTitle.Text = "Unable to Verify Roster";
+                    GoogleAuthErrorMessage.Text = enrollment.FailureReason ?? "Could not reach the exam server to verify authorization. Please try again.";
+                    return;
+                }
+
+                // STRICT PRE-ENROLLMENT GATE (Option 2): Reject unauthorized student immediately!
+                PageLog($"Strict pre-enrollment gate rejected unauthorized student '{normalizedEmail}': {enrollment.FailureReason}");
+                WebViewEnvironmentHelper.ClearAllWebSessionCookies(GoogleAuthWebView.CoreWebView2);
+                _clearCookiesBeforeNextSignIn = true;
+                _previousUser = null;
+                _switchedFromPreflight = false;
+                _isAccountSwitching = false;
+                _ = FirebaseAuthSessionService.Shared.EndActiveSessionAndClearAsync();
+
+                CloseGoogleAuth();
+                SetGoogleSignInButtonVisualState("default");
+                ShowUnauthorizedAccessOverlay(normalizedEmail, enrollment.FailureReason);
+                return;
+            }
+
+            string resolvedName = !string.IsNullOrWhiteSpace(enrollment.StudentName)
+                ? enrollment.StudentName
+                : GoogleIdentityValidator.FormatCleanDisplayName(displayName, normalizedEmail);
+
+            var fbSession = new FirebaseAuthSession
+            {
+                Uid = uid,
+                Email = normalizedEmail,
+                DisplayName = resolvedName,
+                PhotoUrl = photoUrl,
+                GoogleSub = !string.IsNullOrWhiteSpace(googleSub) ? googleSub : uid,
+                EmailVerified = emailVerified,
+                IdToken = idToken,
+                RefreshToken = refreshToken,
+                ExpiresAtUtc = DateTimeOffset.FromUnixTimeMilliseconds(expiresAtMs).UtcDateTime,
+                SessionStartedAtUtc = DateTime.UtcNow,
+                StudentRecordId = enrollment.StudentId,
+                AssignedFacultyEmail = enrollment.FacultyEmail,
+                AssignedFacultyName = enrollment.FacultyName,
+                AllowedOrigins = enrollment.AllowedOrigins
+            };
+
+            GoogleWebViewLoadingText.Text = "Syncing live exam session...";
+            bool synced = await FirebaseAuthSessionService.Shared.ActivateAuthorizedSessionAsync(fbSession);
+            PageLog($"Authorized student {normalizedEmail} activated (Faculty: {enrollment.FacultyName} <{enrollment.FacultyEmail}>, RTDB synced={synced}).");
+
+            var user = new AuthenticatedUser
+            {
+                Id = uid,
+                GoogleSub = fbSession.GoogleSub,
+                Email = normalizedEmail,
+                DisplayName = resolvedName,
+                PhotoUrl = photoUrl,
+                VerifiedEmail = emailVerified,
+                AuthenticatedAt = DateTime.UtcNow
+            };
+
+            await CompleteGoogleAuthenticationAsync(user, "FirebaseSingleStepSSO");
+        }
+        catch (Exception ex)
+        {
+            PageLog($"HandleFirebaseAuthSuccessAsync error: {ex}");
+            CloseGoogleAuth();
+            RestoreUiAfterCancelledAuth();
+            GoogleAuthErrorCard.Visibility = Visibility.Visible;
+            GoogleAuthErrorTitle.Text = "Authorization Error";
+            GoogleAuthErrorMessage.Text = "Something went wrong while checking your exam eligibility. Please try again.";
+        }
+        finally
+        {
+            _isVerifyingFirebaseAuth = false;
+        }
+    }
+
+    private void ShowUnauthorizedAccessOverlay(string attemptedEmail, string? reason)
+    {
+        UnauthorizedEmailText.Text = string.IsNullOrWhiteSpace(attemptedEmail) ? "Unknown account" : attemptedEmail.Trim();
+        UnauthorizedMessageText.Text = !string.IsNullOrWhiteSpace(reason) &&
+                                       !reason.Contains("http", StringComparison.OrdinalIgnoreCase) &&
+                                       !reason.Contains("firebase", StringComparison.OrdinalIgnoreCase)
+            ? $"{reason.Trim()} Sign in with an institutional email assigned by your faculty, or exit the browser."
+            : "This Google account is not enrolled in an active exam roster. Sign in with an institutional email assigned by your faculty, or exit the browser.";
+
+        UnauthorizedAccessOverlay.Visibility = Visibility.Visible;
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            try { UnauthorizedTryAnotherButton.Focus(FocusState.Programmatic); } catch { }
+        });
+    }
+
+    private void UnauthorizedAccessOverlay_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Strict access gate: do not allow Escape to bypass unauthorized block
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void UnauthorizedTryAnotherAccount_Click(object sender, RoutedEventArgs e)
+    {
+        PageLog("Unauthorized overlay: Try Another Account clicked.");
+        UnauthorizedAccessOverlay.Visibility = Visibility.Collapsed;
+        _isAccountSwitching = true;
+        _clearCookiesBeforeNextSignIn = true;
+        _isAuthCompleted = false;
+        _previousUser = null;
+        _switchedFromPreflight = false;
+
+        FirebaseAuthSessionService.Shared.ClearPersistedSession();
+        if (GoogleAuthWebView.CoreWebView2 != null)
+        {
+            WebViewEnvironmentHelper.ClearAllWebSessionCookies(GoogleAuthWebView.CoreWebView2);
+        }
+
+        GoogleSignIn_Click(sender, e);
+    }
+
+    private void UnauthorizedExitBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        PageLog("Unauthorized overlay: Exit Browser clicked. Shutting down Klyro completely.");
+        FirebaseAuthSessionService.Shared.ClearPersistedSession();
+        App.ExitCompletely();
+    }
+
     private async void CheckGoogleAuthCompletionAsync()
     {
+        if (_config.Firebase.Enabled) return;
         if (_isAuthCompleted || _isExtractingProfileFromWebView || GoogleAuthWebView.CoreWebView2 == null) return;
 
         try
@@ -2396,6 +2783,7 @@ public sealed partial class LaunchPage : Page
         {
             InvigilatorPinError.Visibility = Visibility.Collapsed;
             PageLog("Invigilator PIN successfully verified. Authorizing offline examination session.");
+            FirebaseAuthSessionService.Shared.EnterOfflineBypassMode();
 
             InvigilatorBypassModal.Visibility = Visibility.Collapsed;
             CampusPortalOverlay.Visibility = Visibility.Collapsed;

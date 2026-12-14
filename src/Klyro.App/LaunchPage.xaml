@@ -2720,7 +2720,8 @@
                       Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
                         <ProgressRing Width="34" Height="34" Foreground="{ThemeResource InkPrimaryBrush}" IsActive="True" />
-                        <TextBlock Text="Connecting securely..."
+                        <TextBlock x:Name="GoogleWebViewLoadingText"
+                                   Text="Connecting securely..."
                                    FontSize="13.5"
                                    CharacterSpacing="-6"
                                    Foreground="{ThemeResource InkSecondaryBrush}"
@@ -2937,6 +2938,177 @@
                     </Grid>
                 </StackPanel>
             </Border>
+        </Grid>
+
+        <!-- ═══════════════════════════════════════════════════════════════ -->
+        <!-- STRICT PRE-ENROLLMENT AUTHORIZATION DENIED OVERLAY              -->
+        <!-- ═══════════════════════════════════════════════════════════════ -->
+        <Grid x:Name="UnauthorizedAccessOverlay"
+              Grid.Column="0"
+              Grid.ColumnSpan="2"
+              Background="{ThemeResource OverlayScrimBrush}"
+              HorizontalAlignment="Stretch"
+              VerticalAlignment="Stretch"
+              Visibility="Collapsed"
+              Canvas.ZIndex="45"
+              KeyDown="UnauthorizedAccessOverlay_KeyDown">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Grid Padding="24">
+                    <Border x:Name="UnauthorizedAccessCard"
+                            Width="448"
+                            MaxWidth="460"
+                            Background="{ThemeResource SurfaceBgBrush}"
+                            BorderBrush="{ThemeResource LineBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="24"
+                            Padding="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <StackPanel Spacing="18">
+                            <!-- Emblem + Status Pill -->
+                            <StackPanel Spacing="12" HorizontalAlignment="Center">
+                                <Border Width="64"
+                                        Height="64"
+                                        CornerRadius="20"
+                                        Background="{ThemeResource DangerSurfaceBrush}"
+                                        BorderBrush="{ThemeResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        HorizontalAlignment="Center">
+                                    <Viewbox Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="Transparent"
+                                                  Stroke="{ThemeResource DangerBrush}"
+                                                  StrokeThickness="1.85"
+                                                  StrokeLineJoin="Round"
+                                                  Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
+                                            <Path Stroke="{ThemeResource DangerBrush}"
+                                                  StrokeThickness="1.85"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  Data="M9.2,9.2 L14.8,14.8 M14.8,9.2 L9.2,14.8" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Border>
+
+                                <Border Background="{ThemeResource DangerSurfaceBrush}"
+                                        BorderBrush="{ThemeResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="999"
+                                        Padding="11,4"
+                                        HorizontalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Ellipse Width="6" Height="6" Fill="{ThemeResource DangerBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="ACCESS RESTRICTED"
+                                                   FontSize="10.5"
+                                                   FontWeight="SemiBold"
+                                                   CharacterSpacing="75"
+                                                   Foreground="{ThemeResource DangerTextStrongBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Headline + Attempted Email Chip + Message -->
+                            <StackPanel Spacing="10">
+                                <TextBlock x:Name="UnauthorizedTitleText"
+                                           Text="Not Authorized to Launch Klyro"
+                                           FontFamily="{StaticResource KlyroDisplayFontFamily}"
+                                           FontSize="22"
+                                           FontWeight="Bold"
+                                           CharacterSpacing="-18"
+                                           Foreground="{ThemeResource InkPrimaryBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap" />
+
+                                <Border Background="{ThemeResource MutedBgBrush}"
+                                        BorderBrush="{ThemeResource LineBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="14,9"
+                                        HorizontalAlignment="Center"
+                                        MaxWidth="376">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+                                            <Canvas Width="24" Height="24">
+                                                <Ellipse Canvas.Left="7.5" Canvas.Top="4" Width="9" Height="9"
+                                                         Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.85" />
+                                                <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.85" StrokeStartLineCap="Round"
+                                                      Data="M4.5,20 C4.5,16.4 7.8,14.5 12,14.5 C16.2,14.5 19.5,16.4 19.5,20" />
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock x:Name="UnauthorizedEmailText"
+                                                   Text="student@institution.edu"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource InkPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock x:Name="UnauthorizedMessageText"
+                                           Text="This Google account is not enrolled in an active exam roster. Sign in with an institutional email assigned by your faculty, or exit the browser."
+                                           FontSize="13.5"
+                                           CharacterSpacing="-4"
+                                           Foreground="{ThemeResource InkSecondaryBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           LineHeight="20" />
+                            </StackPanel>
+
+                            <!-- Guidance Callout -->
+                            <Border Background="{ThemeResource MutedBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Padding="14,11">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Viewbox Grid.Column="0" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0">
+                                        <Canvas Width="24" Height="24">
+                                            <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18"
+                                                     Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.8" />
+                                            <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                                  Data="M12,11 V16 M12,8 V8.1" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Grid.Column="1"
+                                               Text="If you believe this account should have exam access, contact your faculty coordinator or examination administrator."
+                                               FontSize="12.5"
+                                               Foreground="{ThemeResource InkSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               LineHeight="18" />
+                                </Grid>
+                            </Border>
+
+                            <Border Height="1" Background="{ThemeResource LineBorderBrush}" />
+
+                            <!-- Primary Recovery + Destructive Exit Actions -->
+                            <StackPanel Spacing="10">
+                                <Button x:Name="UnauthorizedTryAnotherButton"
+                                        Style="{StaticResource LaunchPillPrimaryButtonStyle}"
+                                        Content="Try Another Account"
+                                        Height="46"
+                                        CornerRadius="23"
+                                        Click="UnauthorizedTryAnotherAccount_Click"
+                                        AutomationProperties.Name="Try Another Account" />
+
+                                <Button x:Name="UnauthorizedExitButton"
+                                        Style="{StaticResource LaunchPillDangerButtonStyle}"
+                                        Content="Exit Browser"
+                                        Height="46"
+                                        CornerRadius="23"
+                                        Click="UnauthorizedExitBrowser_Click"
+                                        AutomationProperties.Name="Exit Browser" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
         </Grid>
     </Grid>
 </Page>

@@ -113,6 +113,13 @@ public partial class App : Application
         }
         catch { }
 
+        // Immediately stop background Firebase token refresh (3-hour guard) and mark active RTDB session Exited
+        try
+        {
+            Klyro.Core.Authentication.FirebaseAuthSessionService.Shared.ShutdownAndEndSessionSync(TimeSpan.FromMilliseconds(2200));
+        }
+        catch { }
+
         // Synchronously release keyboard/touchpad hooks and restore ALL Windows settings BEFORE closing or scheduling kill
         try
         {

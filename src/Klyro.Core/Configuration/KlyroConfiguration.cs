@@ -23,6 +23,9 @@ public sealed class KlyroConfiguration
 
     [JsonPropertyName("browser")]
     public BrowserOptions Browser { get; set; } = new();
+
+    [JsonPropertyName("firebase")]
+    public FirebaseOptions Firebase { get; set; } = new();
 }
 
 public sealed class ApplicationOptions
@@ -186,4 +189,34 @@ public sealed class BrowserOptions
 
     [JsonPropertyName("approvedDownloadOrigins")]
     public List<string> ApprovedDownloadOrigins { get; set; } = new();
+}
+
+public sealed class FirebaseOptions
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [JsonPropertyName("apiKey")]
+    public string ApiKey { get; set; } = "AIzaSyDSKr1TRBfXTT8YbnmQ5baq1Gu_yL6PHgU";
+
+    [JsonPropertyName("authDomain")]
+    public string AuthDomain { get; set; } = "klyro-exam-admin.firebaseapp.com";
+
+    [JsonPropertyName("databaseUrl")]
+    public string DatabaseUrl { get; set; } = "https://klyro-exam-admin-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    [JsonPropertyName("projectId")]
+    public string ProjectId { get; set; } = "klyro-exam-admin";
+
+    [JsonPropertyName("desktopAuthUrl")]
+    public string DesktopAuthUrl { get; set; } = "https://klyro-exam-admin.firebaseapp.com/desktop-auth.html";
+
+    [JsonPropertyName("tokenRefreshIntervalMinutes")]
+    public int TokenRefreshIntervalMinutes { get; set; } = 50;
+
+    [JsonPropertyName("maxSessionDurationMinutes")]
+    public int MaxSessionDurationMinutes { get; set; } = 180;
+
+    [JsonPropertyName("requireStrictPreEnrollment")]
+    public bool RequireStrictPreEnrollment { get; set; } = true;
 }

@@ -15,5 +15,109 @@
             The entire secure browser experience runs in MainPage.xaml.
         -->
         <Frame x:Name="RootFrame" />
+
+        <!-- Universal Remote Exit Countdown Overlay (works on both LaunchPage and active MainPage) -->
+        <Grid x:Name="RemoteExitOverlay"
+              Background="{ThemeResource OverlayScrimBrush}"
+              Visibility="Collapsed"
+              Canvas.ZIndex="100">
+            <Border Width="432"
+                    MaxWidth="456"
+                    Background="{ThemeResource SurfaceBgBrush}"
+                    BorderBrush="{ThemeResource LineBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="24"
+                    Padding="32"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="18">
+                    <StackPanel Spacing="12" HorizontalAlignment="Center">
+                        <Border Width="62"
+                                Height="62"
+                                CornerRadius="20"
+                                Background="{ThemeResource DangerSurfaceBrush}"
+                                BorderBrush="{ThemeResource DangerBorderBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Center">
+                            <Viewbox Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Stroke="{ThemeResource DangerBrush}"
+                                          StrokeThickness="1.9"
+                                          StrokeStartLineCap="Round"
+                                          Data="M12,3 V11" />
+                                    <Path Stroke="{ThemeResource DangerBrush}"
+                                          StrokeThickness="1.9"
+                                          StrokeStartLineCap="Round"
+                                          Data="M6.8,6.6 A7.5,7.5 0 1,0 17.2,6.6" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+
+                        <Border Background="{ThemeResource DangerSurfaceBrush}"
+                                BorderBrush="{ThemeResource DangerBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="999"
+                                Padding="11,4"
+                                HorizontalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Fill="{ThemeResource DangerBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="REMOTE EXIT NOTICE"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           CharacterSpacing="75"
+                                           Foreground="{ThemeResource DangerTextStrongBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Exam Session Ending"
+                                   FontFamily="{StaticResource KlyroDisplayFontFamily}"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   CharacterSpacing="-18"
+                                   Foreground="{ThemeResource InkPrimaryBrush}"
+                                   TextAlignment="Center" />
+                        <TextBlock x:Name="RemoteExitReasonText"
+                                   Text="Ended remotely by examination administrator."
+                                   FontSize="13.5"
+                                   Foreground="{ThemeResource InkSecondaryBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   LineHeight="20" />
+                    </StackPanel>
+
+                    <Border Background="{ThemeResource MutedBgBrush}"
+                            BorderBrush="{ThemeResource LineBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="18,14">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="12"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <ProgressRing Width="20"
+                                          Height="20"
+                                          Foreground="{ThemeResource DangerBrush}"
+                                          IsActive="True" />
+                            <TextBlock x:Name="RemoteExitCountdownText"
+                                       Text="Closing Klyro in 5s…"
+                                       FontFamily="{StaticResource KlyroDisplayFontFamily}"
+                                       FontSize="15.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource InkPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Restoring system settings and closing the secure browser automatically."
+                               FontSize="12"
+                               Foreground="{ThemeResource InkMutedBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>
