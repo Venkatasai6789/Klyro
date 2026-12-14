@@ -62,10 +62,10 @@ public sealed partial class MainPage : Page
     private bool _homeScreenshotCaptured;
     private bool _isWifiTabActive;
     private int _wifiSignalPercent = 100;
-    private Color _wifiBgGlowColor = Color.FromArgb(255, 16, 185, 129);    // #10B981
-    private Color _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25);   // #0A1819
-    private Color _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41);    // #133429
-    private Color _wifiTabIconColor = Color.FromArgb(255, 16, 185, 129);   // #10B981
+    private Color _wifiBgGlowColor;
+    private Color _wifiBgSurfaceColor;
+    private Color _wifiBgBorderColor;
+    private Color _wifiTabIconColor;
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _wifiSweepStoryboard;
     private CancellationTokenSource? _modalRecoveryPollCts;
     private WebView2? _activeOAuthPopupWebView;
@@ -77,7 +77,120 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         KeyDown += MainPage_KeyDown;
-        Unloaded += (s, e) => CloseActiveOAuthPopup();
+        KlyroThemeManager.ThemeChanged += OnThemeChanged;
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
+        KlyroThemeManager.ThemeChanged -= OnThemeChanged;
+        CloseActiveOAuthPopup();
+    }
+
+    private void OnThemeChanged(object? sender, ElementTheme effectiveTheme)
+    {
+        DispatcherQueue?.TryEnqueue(RefreshThemeBoundVisuals);
+    }
+
+    private void ProfileThemeSegment_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag &&
+            Enum.TryParse<KlyroThemePreference>(tag, ignoreCase: true, out var pref))
+        {
+            KlyroThemeManager.SetPreference(pref);
+            UpdateProfileThemeSelectorVisuals();
+        }
+    }
+
+    private void UpdateProfileThemeSelectorVisuals()
+    {
+        var pref = KlyroThemeManager.CurrentPreference;
+        SetSegmentButtonState(ProfileThemeSystemButton, pref == KlyroThemePreference.System);
+        SetSegmentButtonState(ProfileThemeLightButton, pref == KlyroThemePreference.Light);
+        SetSegmentButtonState(ProfileThemeDarkButton, pref == KlyroThemePreference.Dark);
+    }
+
+    private static void SetSegmentButtonState(Button? button, bool isActive)
+    {
+        if (button == null) return;
+        button.Background = isActive
+            ? KlyroThemeManager.ResolveBrush("InverseBgBrush")
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        button.Foreground = isActive
+            ? KlyroThemeManager.ResolveBrush("OnInverseBrush")
+            : KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+        button.FontWeight = isActive
+            ? Microsoft.UI.Text.FontWeights.SemiBold
+            : Microsoft.UI.Text.FontWeights.Medium;
+    }
+
+    private void RefreshThemeBoundVisuals()
+    {
+        try
+        {
+            UpdateProfileThemeSelectorVisuals();
+
+            KlyroThemeManager.ApplyToWebView(ExamWebView?.CoreWebView2);
+            KlyroThemeManager.ApplyToWebView(RecoveryWebView?.CoreWebView2);
+            KlyroThemeManager.ApplyToWebView(_activeOAuthPopupWebView?.CoreWebView2);
+
+            if (_networkMonitor?.LatestMatrix is { } matrix)
+            {
+                UpdateNetworkQualityDisplay(matrix);
+            }
+            else
+            {
+                InitializeHeaderVectorsAndTabs();
+                UpdateConnectedPingChip(null);
+            }
+
+            UpdateTabHeaderState(_isWifiTabActive);
+
+            HomeSearchBarBorder.BorderBrush = KlyroThemeManager.ResolveBrush(
+                HomeSearchTextBox.FocusState != FocusState.Unfocused ? "FocusAccentBrush" : "LineBorderBrush");
+            HomeSearchBarBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+
+            ToolbarUrlBorder.BorderBrush = KlyroThemeManager.ResolveBrush(
+                CurrentUrlTextBox.FocusState != FocusState.Unfocused ? "FocusAccentBrush" : "LineBorderBrush");
+            ToolbarUrlBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+
+            if (WifiPasswordBorder != null)
+            {
+                WifiPasswordBorder.BorderBrush = KlyroThemeManager.ResolveBrush(
+                    WifiPasswordInput.FocusState != FocusState.Unfocused ? "FocusAccentBrush" : "LineBorderBrush");
+            }
+
+            if (PinInputBorder != null)
+            {
+                PinInputBorder.BorderBrush = PinErrorPanel.Visibility == Visibility.Visible
+                    ? KlyroThemeManager.ResolveBrush("DangerBrush")
+                    : KlyroThemeManager.ResolveBrush(
+                        ExitPinPasswordBox.FocusState != FocusState.Unfocused ? "FocusAccentBrush" : "LineBorderBrush");
+            }
+
+            if (PfCheckSystem.Text.StartsWith("\u2713", StringComparison.Ordinal))
+            {
+                var okBrush = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                PfCheckSystem.Foreground = okBrush;
+                PfCheckConfig.Foreground = okBrush;
+                PfCheckNetwork.Foreground = okBrush;
+                PfCheckAssessment.Foreground = okBrush;
+            }
+            else
+            {
+                var subBrush = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+                PfCheckSystem.Foreground = subBrush;
+                PfCheckConfig.Foreground = subBrush;
+                PfCheckNetwork.Foreground = subBrush;
+                PfCheckAssessment.Foreground = subBrush;
+            }
+
+            if (WifiDropdownOverlay.Visibility == Visibility.Visible)
+            {
+                UpdateConnectedNetworkCard();
+                _ = RefreshWifiListAsync();
+            }
+        }
+        catch { }
     }
 
     private static bool IsBlockedAppShortcut(Windows.System.VirtualKey key)
@@ -143,6 +256,7 @@ public sealed partial class MainPage : Page
         try
         {
             InitializeHeaderVectorsAndTabs();
+            UpdateProfileThemeSelectorVisuals();
             _authenticatedCandidate = _onboardingStore.GetAuthenticatedUser();
             LoadProfileAvatar();
             await InitializeSystemAsync();
@@ -324,17 +438,18 @@ public sealed partial class MainPage : Page
 
         if (report.CanStartExam)
         {
+            var verifiedBrush = KlyroThemeManager.ResolveBrush("SuccessBrush");
             PfCheckSystem.Text = "✓ System security and operating system policy verified";
-            PfCheckSystem.Foreground = new SolidColorBrush(Color.FromArgb(255, 22, 163, 74));
+            PfCheckSystem.Foreground = verifiedBrush;
 
             PfCheckConfig.Text = "✓ Examination configuration integrity verified";
-            PfCheckConfig.Foreground = new SolidColorBrush(Color.FromArgb(255, 22, 163, 74));
+            PfCheckConfig.Foreground = verifiedBrush;
 
             PfCheckNetwork.Text = "✓ Network adapter and campus gateway reachable";
-            PfCheckNetwork.Foreground = new SolidColorBrush(Color.FromArgb(255, 22, 163, 74));
+            PfCheckNetwork.Foreground = verifiedBrush;
 
             PfCheckAssessment.Text = "✓ Assessment platform verified";
-            PfCheckAssessment.Foreground = new SolidColorBrush(Color.FromArgb(255, 22, 163, 74));
+            PfCheckAssessment.Foreground = verifiedBrush;
 
             await Task.Delay(400);
             PreflightOverlay.Visibility = Visibility.Collapsed;
@@ -402,6 +517,8 @@ public sealed partial class MainPage : Page
             WebViewEnvironmentHelper.ConfigureStandardSettings(settings, _config?.Security?.AllowDevTools ?? false);
             settings.AreDefaultScriptDialogsEnabled = false;
         }
+
+        KlyroThemeManager.ApplyToWebView(ExamWebView.CoreWebView2);
 
         // Re-apply gesture suppression to newly spawned WebView2 child HWNDs
         MainWindow.CurrentInstance?.ReassertBrowserInputLockdown();
@@ -561,6 +678,7 @@ public sealed partial class MainPage : Page
                 {
                     WebViewEnvironmentHelper.ConfigureStandardSettings(popupWebView.CoreWebView2.Settings, _config.Security.AllowDevTools);
                     popupWebView.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
+                    KlyroThemeManager.ApplyToWebView(popupWebView.CoreWebView2);
 
                     await popupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebContentSecurityScript);
 
@@ -728,7 +846,12 @@ public sealed partial class MainPage : Page
 
     private void InitializeHeaderVectorsAndTabs()
     {
-        ToolbarWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, Color.FromArgb(255, 16, 185, 129), 16);
+        _wifiBgGlowColor = KlyroThemeManager.ResolveColor("SuccessColor");
+        _wifiBgSurfaceColor = KlyroThemeManager.ResolveColor("SuccessSurfaceColor");
+        _wifiBgBorderColor = KlyroThemeManager.ResolveColor("SuccessBorderColor");
+        _wifiTabIconColor = _wifiBgGlowColor;
+
+        ToolbarWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, _wifiBgGlowColor, 16);
         TabWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, _wifiTabIconColor, 16);
         EnsureWifiSweepStoryboard();
         UpdateTabHeaderState(isWifiTabActive: false);
@@ -766,15 +889,15 @@ public sealed partial class MainPage : Page
 
             if (_networkMonitor?.CurrentState == NetworkState.PORTAL_REQUIRED)
             {
-                toolbarIconColor = Color.FromArgb(255, 56, 189, 248); // #38BDF8
+                toolbarIconColor = KlyroThemeManager.ResolveColor("WarningColor");
                 PingTextBlock.Text = "Login Needed";
-                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 53, 84)); // #253554
-                NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 22, 34, 56)); // #162238
+                PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+                NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
+                NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("WarningSurfaceBrush");
 
                 _wifiBgGlowColor = toolbarIconColor;
-                _wifiBgSurfaceColor = Color.FromArgb(255, 12, 26, 43); // #0C1A2B
-                _wifiBgBorderColor = Color.FromArgb(255, 30, 58, 95);  // #1E3A5F
+                _wifiBgSurfaceColor = KlyroThemeManager.ResolveColor("WarningSurfaceColor");
+                _wifiBgBorderColor = KlyroThemeManager.ResolveColor("WarningBorderColor");
                 _wifiTabIconColor = toolbarIconColor;
                 tabTooltip = "Campus Wi-Fi • Login required";
 
@@ -785,15 +908,15 @@ public sealed partial class MainPage : Page
 
             if (_networkMonitor?.CurrentState == NetworkState.OFFLINE)
             {
-                toolbarIconColor = Color.FromArgb(255, 239, 68, 68); // #EF4444
+                toolbarIconColor = KlyroThemeManager.ResolveColor("DangerColor");
                 PingTextBlock.Text = "No Internet";
-                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 127, 29, 29)); // #7F1D1D
-                NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 42, 18, 21)); // #2A1215
+                PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("DangerBrush");
+                NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
 
                 _wifiBgGlowColor = toolbarIconColor;
-                _wifiBgSurfaceColor = Color.FromArgb(255, 31, 16, 20); // #1F1014
-                _wifiBgBorderColor = Color.FromArgb(255, 91, 29, 36);  // #5B1D24
+                _wifiBgSurfaceColor = KlyroThemeManager.ResolveColor("DangerSurfaceColor");
+                _wifiBgBorderColor = KlyroThemeManager.ResolveColor("DangerBorderColor");
                 _wifiTabIconColor = toolbarIconColor;
                 tabTooltip = "Campus Wi-Fi • Offline";
 
@@ -810,46 +933,43 @@ public sealed partial class MainPage : Page
                 PingTextBlock.Text = $"{latency} ms • {tier}";
                 if (latency < 80)
                 {
-                    // Optimal (Green #10B981)
-                    toolbarIconColor = Color.FromArgb(255, 16, 185, 129);
-                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                    NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-                    NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
+                    toolbarIconColor = KlyroThemeManager.ResolveColor("SuccessColor");
+                    PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                    NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+                    NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
                 }
                 else if (latency < 250)
                 {
-                    // Moderate (Amber #D97706)
-                    toolbarIconColor = Color.FromArgb(255, 217, 119, 6);
-                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                    NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 66, 48, 10)); // #42300A
-                    NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 21, 4)); // #1A1504
+                    toolbarIconColor = KlyroThemeManager.ResolveColor("WarningColor");
+                    PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+                    NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
+                    NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("WarningSurfaceBrush");
                 }
                 else
                 {
-                    // High latency (Orange #EA580C)
-                    toolbarIconColor = Color.FromArgb(255, 234, 88, 12);
-                    PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                    NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 66, 30, 8)); // #421E08
-                    NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 26, 15, 4)); // #1A0F04
+                    toolbarIconColor = KlyroThemeManager.ResolveColor("DangerColor");
+                    PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("DangerBrush");
+                    NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                    NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
                 }
 
-                _wifiBgGlowColor = Color.FromArgb(255, 16, 185, 129); // Calm emerald background session highlight
-                _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25); // #0A1819
-                _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41); // #133429
+                _wifiBgGlowColor = KlyroThemeManager.ResolveColor("SuccessColor");
+                _wifiBgSurfaceColor = KlyroThemeManager.ResolveColor("SuccessSurfaceColor");
+                _wifiBgBorderColor = KlyroThemeManager.ResolveColor("SuccessBorderColor");
                 _wifiTabIconColor = _wifiBgGlowColor;
                 tabTooltip = $"Campus Wi-Fi • Active in background ({latency} ms)";
             }
             else
             {
-                toolbarIconColor = Color.FromArgb(255, 16, 185, 129);
+                toolbarIconColor = KlyroThemeManager.ResolveColor("SuccessColor");
                 PingTextBlock.Text = "Online";
-                PingTextBlock.Foreground = new SolidColorBrush(toolbarIconColor);
-                NetworkQualityBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-                NetworkQualityBadge.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
+                PingTextBlock.Foreground = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                NetworkQualityBadge.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+                NetworkQualityBadge.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
 
                 _wifiBgGlowColor = toolbarIconColor;
-                _wifiBgSurfaceColor = Color.FromArgb(255, 10, 24, 25);
-                _wifiBgBorderColor = Color.FromArgb(255, 19, 52, 41);
+                _wifiBgSurfaceColor = KlyroThemeManager.ResolveColor("SuccessSurfaceColor");
+                _wifiBgBorderColor = KlyroThemeManager.ResolveColor("SuccessBorderColor");
                 _wifiTabIconColor = toolbarIconColor;
                 tabTooltip = "Campus Wi-Fi • Active in background";
             }
@@ -863,7 +983,7 @@ public sealed partial class MainPage : Page
     private void ApplyWifiHeaderVisuals(int signalPercent, Color toolbarIconColor, string tabTooltip)
     {
         ToolbarWifiIconHost.Content = BuildWifiSignalVisual(signalPercent, toolbarIconColor, 16);
-        var tabIconColor = _isWifiTabActive ? Color.FromArgb(255, 248, 250, 252) : _wifiTabIconColor;
+        var tabIconColor = _isWifiTabActive ? KlyroThemeManager.ResolveColor("InkPrimaryColor") : _wifiTabIconColor;
         TabWifiIconHost.Content = BuildWifiSignalVisual(signalPercent, tabIconColor, 16);
         ToolTipService.SetToolTip(TabWifiPortalButton, tabTooltip);
         ApplyWifiTabHighlightAppearance();
@@ -916,9 +1036,11 @@ public sealed partial class MainPage : Page
     {
         if (WifiCoreBrush == null || WifiHaloBrush == null) return;
 
-        var white = Color.FromArgb(255, 255, 255, 255);
-        var mid = MixColor(_wifiBgGlowColor, white, 0.28);
-        var peak = MixColor(_wifiBgGlowColor, white, 0.52);
+        var accentMixTarget = KlyroThemeManager.IsDark
+            ? Color.FromArgb(255, 255, 255, 255)
+            : KlyroThemeManager.ResolveColor("InkPrimaryColor");
+        var mid = MixColor(_wifiBgGlowColor, accentMixTarget, KlyroThemeManager.IsDark ? 0.28 : 0.16);
+        var peak = MixColor(_wifiBgGlowColor, accentMixTarget, KlyroThemeManager.IsDark ? 0.52 : 0.30);
 
         if (WifiCoreBrush.GradientStops.Count >= 5)
         {
@@ -942,9 +1064,9 @@ public sealed partial class MainPage : Page
     {
         if (_isWifiTabActive)
         {
-            TabWifiPortalButton.Background = new SolidColorBrush(Color.FromArgb(255, 11, 15, 23)); // #0B0F17 (fuses with Row 0b)
-            TabWifiPortalButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-            TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)); // #F8FAFC
+            TabWifiPortalButton.Background = KlyroThemeManager.ResolveBrush("ShellBgBrush");
+            TabWifiPortalButton.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+            TabWifiTitle.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
             _wifiSweepStoryboard?.Stop();
             if (WifiTabCoreBorder != null) WifiTabCoreBorder.Opacity = 0;
             if (WifiTabHaloBorder != null) WifiTabHaloBorder.Opacity = 0;
@@ -953,7 +1075,7 @@ public sealed partial class MainPage : Page
 
         TabWifiPortalButton.Background = new SolidColorBrush(_wifiBgSurfaceColor);
         TabWifiPortalButton.BorderBrush = new SolidColorBrush(_wifiBgBorderColor);
-        TabWifiTitle.Foreground = new SolidColorBrush(Color.FromArgb(255, 203, 213, 225)); // #CBD5E1
+        TabWifiTitle.Foreground = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
         UpdateWifiOrbitStrokeBrushes();
 
         if (WifiTabCoreBorder != null) WifiTabCoreBorder.Opacity = 0.95;
@@ -1055,20 +1177,20 @@ public sealed partial class MainPage : Page
         _isWifiTabActive = isWifiTabActive;
         if (isWifiTabActive)
         {
-            TabAssessmentButton.Background = new SolidColorBrush(Color.FromArgb(255, 9, 13, 22)); // #090D16
-            TabAssessmentButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 22, 32, 50)); // #162032
-            TabAssessmentText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)); // #94A3B8
+            TabAssessmentButton.Background = KlyroThemeManager.ResolveBrush("CanvasBgBrush");
+            TabAssessmentButton.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+            TabAssessmentText.Foreground = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
         }
         else
         {
-            TabAssessmentButton.Background = new SolidColorBrush(Color.FromArgb(255, 11, 15, 23)); // #0B0F17 (fuses with Row 0b)
-            TabAssessmentButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-            TabAssessmentText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)); // #F8FAFC
+            TabAssessmentButton.Background = KlyroThemeManager.ResolveBrush("ShellBgBrush");
+            TabAssessmentButton.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+            TabAssessmentText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
         }
 
         if (TabWifiIconHost != null)
         {
-            var iconColor = isWifiTabActive ? Color.FromArgb(255, 248, 250, 252) : _wifiTabIconColor;
+            var iconColor = isWifiTabActive ? KlyroThemeManager.ResolveColor("InkPrimaryColor") : _wifiTabIconColor;
             TabWifiIconHost.Content = BuildWifiSignalVisual(_wifiSignalPercent, iconColor, 16);
         }
         ApplyWifiTabHighlightAppearance();
@@ -1113,6 +1235,8 @@ public sealed partial class MainPage : Page
                     settings.IsSwipeNavigationEnabled = false;
                     settings.IsPinchZoomEnabled = false;
                 }
+
+                KlyroThemeManager.ApplyToWebView(RecoveryWebView.CoreWebView2);
 
                 MainWindow.CurrentInstance?.ReassertBrowserInputLockdown();
 
@@ -1413,26 +1537,26 @@ public sealed partial class MainPage : Page
 
     private void HomeSearchTextBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        HomeSearchBarBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)); // #2563EB
-        HomeSearchBarBorder.Background = new SolidColorBrush(Color.FromArgb(255, 19, 27, 46)); // #131B2E
+        HomeSearchBarBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
+        HomeSearchBarBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
     }
 
     private void HomeSearchTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        HomeSearchBarBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-        HomeSearchBarBorder.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
+        HomeSearchBarBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        HomeSearchBarBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
     }
 
     private void ToolbarUrlTextBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        ToolbarUrlBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
-        ToolbarUrlBorder.Background = new SolidColorBrush(Color.FromArgb(255, 21, 30, 50)); // #151E32
+        ToolbarUrlBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
+        ToolbarUrlBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
     }
 
     private void ToolbarUrlTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        ToolbarUrlBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
-        ToolbarUrlBorder.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39)); // #111827
+        ToolbarUrlBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        ToolbarUrlBorder.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
     }
 
     private void HomeSearchGo_Click(object sender, RoutedEventArgs e)
@@ -1622,10 +1746,10 @@ public sealed partial class MainPage : Page
             if (WifiCurrentSignalIconHost != null)
             {
                 var signalColor = _networkMonitor?.CurrentState == NetworkState.OFFLINE
-                    ? Color.FromArgb(255, 239, 68, 68)
+                    ? KlyroThemeManager.ResolveColor("DangerColor")
                     : _networkMonitor?.CurrentState == NetworkState.PORTAL_REQUIRED
-                        ? Color.FromArgb(255, 56, 189, 248)
-                        : Color.FromArgb(255, 16, 185, 129);
+                        ? KlyroThemeManager.ResolveColor("WarningColor")
+                        : KlyroThemeManager.ResolveColor("SuccessColor");
                 WifiCurrentSignalIconHost.Content = BuildWifiSignalVisual(signalPct > 0 ? signalPct : 80, signalColor, 18);
             }
 
@@ -1642,20 +1766,20 @@ public sealed partial class MainPage : Page
         if (state == NetworkState.PORTAL_REQUIRED)
         {
             WifiCurrentPingText.Text = "Login needed";
-            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 12, 31, 56));
-            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 58, 95));
+            WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+            WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("WarningBrush");
+            WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("WarningSurfaceBrush");
+            WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
             return;
         }
 
         if (state == NetworkState.OFFLINE)
         {
             WifiCurrentPingText.Text = "Offline";
-            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 37, 19, 24));
-            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 29, 36));
+            WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+            WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("DangerBrush");
+            WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+            WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
             return;
         }
 
@@ -1674,33 +1798,33 @@ public sealed partial class MainPage : Page
             WifiCurrentPingText.Text = $"{latency} ms";
             if (latency < 80)
             {
-                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22));
-                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45));
+                WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush");
+                WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+                WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
             }
             else if (latency < 250)
             {
-                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
-                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
-                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 38, 26, 8));
-                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 82, 55, 13));
+                WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("WarningTextStrongBrush");
+                WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("WarningBrush");
+                WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("WarningSurfaceBrush");
+                WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("WarningBorderBrush");
             }
             else
             {
-                WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 251, 146, 60));
-                WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 251, 146, 60));
-                WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 41, 19, 8));
-                WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 40, 14));
+                WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+                WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("DangerBrush");
+                WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+                WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
             }
         }
         else
         {
             WifiCurrentPingText.Text = "Online";
-            WifiCurrentPingText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-            WifiCurrentPingDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-            WifiCurrentPingChip.Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22));
-            WifiCurrentPingChip.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45));
+            WifiCurrentPingText.Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush");
+            WifiCurrentPingDot.Fill = KlyroThemeManager.ResolveBrush("SuccessBrush");
+            WifiCurrentPingChip.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+            WifiCurrentPingChip.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
         }
     }
 
@@ -1724,7 +1848,7 @@ public sealed partial class MainPage : Page
             Width = 22,
             Height = 22,
             IsActive = true,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)),
+            Foreground = KlyroThemeManager.ResolveBrush("PrimaryActionBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 20, 0, 20)
         };
@@ -1752,7 +1876,7 @@ public sealed partial class MainPage : Page
                 Text = connectedNet != null
                     ? "No other Wi-Fi networks nearby."
                     : "No Wi-Fi networks found. Check your wireless adapter.",
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)),
+                Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush"),
                 FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 14, 0, 14)
@@ -1776,7 +1900,7 @@ public sealed partial class MainPage : Page
             : 0;
 
         var activeBrush = new SolidColorBrush(activeColor);
-        var inactiveBrush = new SolidColorBrush(Color.FromArgb(255, 40, 53, 78)); // #28354E
+        var inactiveBrush = KlyroThemeManager.ResolveBrush("SignalInactiveBarBrush");
 
         var canvas = new Canvas { Width = 24, Height = 24 };
 
@@ -1854,8 +1978,8 @@ public sealed partial class MainPage : Page
     {
         var card = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(255, 14, 21, 37)), // #0E1525
-            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)), // #1E293B
+            Background = KlyroThemeManager.ResolveBrush("MutedBgBrush"),
+            BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(12, 10, 12, 10)
@@ -1867,8 +1991,8 @@ public sealed partial class MainPage : Page
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var signalColor = net.IsCampusNetwork
-            ? Color.FromArgb(255, 16, 185, 129)
-            : Color.FromArgb(255, 148, 163, 184);
+            ? KlyroThemeManager.ResolveColor("SuccessColor")
+            : KlyroThemeManager.ResolveColor("InkSecondaryColor");
         var signalVisual = BuildWifiSignalVisual(net.SignalPercent, signalColor, 18);
         signalVisual.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetColumn(signalVisual, 0);
@@ -1881,7 +2005,7 @@ public sealed partial class MainPage : Page
             Text = net.Ssid,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252)), // #F8FAFC
+            Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 148
         });
@@ -1890,8 +2014,8 @@ public sealed partial class MainPage : Page
         {
             var campusBadge = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(255, 6, 46, 22)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(255, 20, 83, 45)),
+                Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush"),
+                BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(6, 1, 6, 1)
@@ -1901,7 +2025,7 @@ public sealed partial class MainPage : Page
                 Text = "Campus",
                 FontSize = 10,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129))
+                Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush")
             };
             topRow.Children.Add(campusBadge);
         }
@@ -1912,19 +2036,21 @@ public sealed partial class MainPage : Page
             {
                 Glyph = "\uE72E",
                 FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139)),
+                Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
 
         details.Children.Add(topRow);
 
-        details.Children.Add(new TextBlock
+        var metaBlock = new TextBlock
         {
             Text = $"{net.SignalPercent}% \u2022 {net.SecurityDisplay}",
             FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139))
-        });
+            Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush")
+        };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(metaBlock, FontNumeralAlignment.Tabular);
+        details.Children.Add(metaBlock);
 
         Grid.SetColumn(details, 1);
         grid.Children.Add(details);
@@ -1934,23 +2060,20 @@ public sealed partial class MainPage : Page
             Content = "Connect",
             VerticalAlignment = VerticalAlignment.Center
         };
-        if (Resources.TryGetValue("CompactPillButtonStyle", out var pillStyleObj) && pillStyleObj is Style pillStyle)
+        var styleKey = net.IsCampusNetwork ? "PillPrimaryButtonStyle" : "CompactPillButtonStyle";
+        if (Resources.TryGetValue(styleKey, out var pillStyleObj) && pillStyleObj is Style pillStyle)
         {
             connectBtn.Style = pillStyle;
         }
-        else
+        if (!net.IsCampusNetwork)
         {
-            connectBtn.CornerRadius = new CornerRadius(15);
-            connectBtn.Height = 30;
-            connectBtn.Padding = new Thickness(14, 0, 14, 0);
+            connectBtn.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+            connectBtn.BorderBrush = KlyroThemeManager.ResolveBrush("HoverBorderBrush");
         }
-
-        if (net.IsCampusNetwork)
-        {
-            connectBtn.Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 255)); // #0066FF
-            connectBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235));
-            connectBtn.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
-        }
+        connectBtn.CornerRadius = new CornerRadius(15);
+        connectBtn.Height = 30;
+        connectBtn.Padding = new Thickness(14, 0, 14, 0);
+        connectBtn.FontSize = 12;
         connectBtn.Click += (s, e) => InitiateWifiConnection(net);
 
         Grid.SetColumn(connectBtn, 2);
@@ -1968,12 +2091,12 @@ public sealed partial class MainPage : Page
 
     private void WifiPasswordInput_GotFocus(object sender, RoutedEventArgs e)
     {
-        WifiPasswordBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
+        WifiPasswordBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
     }
 
     private void WifiPasswordInput_LostFocus(object sender, RoutedEventArgs e)
     {
-        WifiPasswordBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+        WifiPasswordBorder.BorderBrush = KlyroThemeManager.ResolveBrush("OverlayHairlineBorderBrush");
     }
 
     private void InitiateWifiConnection(WifiNetworkItem net)
@@ -2105,7 +2228,7 @@ public sealed partial class MainPage : Page
         {
             PinErrorPanel.Visibility = Visibility.Collapsed;
             PinErrorMessage.Visibility = Visibility.Collapsed;
-            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+            PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("OverlayHairlineBorderBrush");
             ExitPinPasswordBox.Password = string.Empty;
             PinModalOverlay.Visibility = Visibility.Visible;
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
@@ -2122,7 +2245,7 @@ public sealed partial class MainPage : Page
     {
         if (PinErrorPanel.Visibility != Visibility.Visible)
         {
-            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246)); // #3B82F6
+            PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
         }
     }
 
@@ -2130,7 +2253,7 @@ public sealed partial class MainPage : Page
     {
         if (PinErrorPanel.Visibility != Visibility.Visible)
         {
-            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59)); // #1E293B
+            PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("OverlayHairlineBorderBrush");
         }
     }
 
@@ -2145,7 +2268,7 @@ public sealed partial class MainPage : Page
         {
             PinErrorPanel.Visibility = Visibility.Collapsed;
             PinErrorMessage.Visibility = Visibility.Collapsed;
-            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 59, 130, 246));
+            PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
         }
     }
 
@@ -2208,7 +2331,7 @@ public sealed partial class MainPage : Page
         {
             PinErrorPanel.Visibility = Visibility.Visible;
             PinErrorMessage.Visibility = Visibility.Visible;
-            PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+            PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBrush");
             ExitPinPasswordBox.SelectAll();
             ExitPinPasswordBox.Focus(FocusState.Programmatic);
             _auditLogger?.Log(EventType.SECURITY_VIOLATION, "PIN_REJECTED", $"Invalid invigilator PIN entered: {enteredPin}");
@@ -2220,7 +2343,7 @@ public sealed partial class MainPage : Page
         PinModalOverlay.Visibility = Visibility.Collapsed;
         PinErrorPanel.Visibility = Visibility.Collapsed;
         PinErrorMessage.Visibility = Visibility.Collapsed;
-        PinInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        PinInputBorder.BorderBrush = KlyroThemeManager.ResolveBrush("OverlayHairlineBorderBrush");
         ExitPinPasswordBox.Password = string.Empty;
     }
 
@@ -2345,6 +2468,7 @@ public sealed partial class MainPage : Page
         }
         else
         {
+            UpdateProfileThemeSelectorVisuals();
             ProfileDropdownOverlay.Visibility = Visibility.Visible;
         }
     }

@@ -48,6 +48,9 @@ public sealed partial class LaunchPage : Page
     private bool _switchedFromPreflight = false;
     private int _connectedAvatarSeq;
     private int _preflightAvatarSeq;
+    private string _googleButtonMode = "default";
+    private string _preflightSummaryState = "running";
+    private readonly System.Collections.Generic.Dictionary<PreflightCheckId, PreflightItemProgress> _latestPreflightItems = new();
 
     private static void PageLog(string msg)
     {
@@ -85,6 +88,7 @@ public sealed partial class LaunchPage : Page
                 }
             };
             Unloaded += LaunchPage_Unloaded;
+            KlyroThemeManager.ThemeChanged += OnThemeChanged;
             PageLog("InitializeComponent succeeded.");
         }
         catch (Exception ex)
@@ -96,8 +100,101 @@ public sealed partial class LaunchPage : Page
 
     private void LaunchPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        KlyroThemeManager.ThemeChanged -= OnThemeChanged;
         _startupCts?.Cancel();
         _preflightCts?.Cancel();
+    }
+
+    private void OnThemeChanged(object? sender, ElementTheme effectiveTheme)
+    {
+        DispatcherQueue?.TryEnqueue(RefreshThemeBoundVisuals);
+    }
+
+    private void ThemeSegment_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag &&
+            Enum.TryParse<KlyroThemePreference>(tag, ignoreCase: true, out var pref))
+        {
+            KlyroThemeManager.SetPreference(pref);
+            UpdateWelcomeThemeSelectorVisuals();
+        }
+    }
+
+    private void UpdateWelcomeThemeSelectorVisuals()
+    {
+        var pref = KlyroThemeManager.CurrentPreference;
+        SetSegmentButtonState(WelcomeThemeSystemButton, pref == KlyroThemePreference.System);
+        SetSegmentButtonState(WelcomeThemeLightButton, pref == KlyroThemePreference.Light);
+        SetSegmentButtonState(WelcomeThemeDarkButton, pref == KlyroThemePreference.Dark);
+
+        if (WelcomeThemeHintText != null)
+        {
+            WelcomeThemeHintText.Text = pref switch
+            {
+                KlyroThemePreference.Light => "Light neutral palette",
+                KlyroThemePreference.Dark => "Dark charcoal palette",
+                _ => $"Follows system ({(KlyroThemeManager.IsDark ? "Dark" : "Light")})"
+            };
+        }
+    }
+
+    private static void SetSegmentButtonState(Button? button, bool isActive)
+    {
+        if (button == null) return;
+        button.Background = isActive
+            ? KlyroThemeManager.ResolveBrush("InverseBgBrush")
+            : new SolidColorBrush(Colors.Transparent);
+        button.Foreground = isActive
+            ? KlyroThemeManager.ResolveBrush("OnInverseBrush")
+            : KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+        button.FontWeight = isActive
+            ? Microsoft.UI.Text.FontWeights.SemiBold
+            : Microsoft.UI.Text.FontWeights.Medium;
+    }
+
+    private void RefreshThemeBoundVisuals()
+    {
+        UpdateWelcomeThemeSelectorVisuals();
+        SetGoogleSignInButtonVisualState(_googleButtonMode);
+        ApplyPreflightSummaryState(_preflightSummaryState);
+
+        if (CloseIconPath != null)
+        {
+            CloseIconPath.Stroke = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+        }
+
+        FeatureCard_PointerExited(WCard1, null!);
+        FeatureCard_PointerExited(WCard2, null!);
+        FeatureCard_PointerExited(WCard3, null!);
+        CapCard_PointerExited(CapCard1, null!);
+        CapCard_PointerExited(CapCard2, null!);
+        CapCard_PointerExited(CapCard3, null!);
+        CapCard_PointerExited(CapCard4, null!);
+        CapCard_PointerExited(CapCard5, null!);
+
+        if (InvigilatorPinBorder != null)
+        {
+            InvigilatorPinBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        }
+
+        if (_latestPreflightItems.Count > 0)
+        {
+            foreach (var item in _latestPreflightItems.Values)
+            {
+                UpdateCardProgressUi(item);
+            }
+        }
+        else
+        {
+            ResetCardUi(AccountCardBorder, AccountIconTile, AccountTitleText, AccountPassedIcon, AccountProgressRing, AccountWaitingIcon, AccountFailedIcon, AccountSubtitleText, AccountStatusText, PreflightSeg1);
+            ResetCardUi(NetworkCardBorder, NetworkIconTile, NetworkTitleText, NetworkPassedIcon, NetworkProgressRing, NetworkWaitingIcon, NetworkFailedIcon, NetworkSubtitleText, NetworkStatusText, PreflightSeg2);
+            ResetCardUi(InternetCardBorder, InternetIconTile, InternetTitleText, InternetPassedIcon, InternetProgressRing, InternetWaitingIcon, InternetFailedIcon, InternetSubtitleText, InternetStatusText, PreflightSeg3);
+            ResetCardUi(AssessmentCardBorder, AssessmentIconTile, AssessmentTitleText, AssessmentPassedIcon, AssessmentProgressRing, AssessmentWaitingIcon, AssessmentFailedIcon, AssessmentSubtitleText, AssessmentStatusText, PreflightSeg4);
+            ResetCardUi(SecurityCardBorder, SecurityIconTile, SecurityTitleText, SecurityPassedIcon, SecurityProgressRing, SecurityWaitingIcon, SecurityFailedIcon, SecuritySubtitleText, SecurityStatusText, PreflightSeg5);
+        }
+
+        KlyroThemeManager.ApplyToWebView(GoogleAuthWebView?.CoreWebView2);
+        KlyroThemeManager.ApplyToWebView(CampusPortalWebView?.CoreWebView2);
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -106,6 +203,7 @@ public sealed partial class LaunchPage : Page
         try
         {
             ApplyResponsiveLayout(RootGrid.ActualWidth, RootGrid.ActualHeight);
+            RefreshThemeBoundVisuals();
 
             var cmdArgs = Environment.GetCommandLineArgs();
 
@@ -1009,11 +1107,13 @@ public sealed partial class LaunchPage : Page
 
     private void SetGoogleSignInButtonVisualState(string mode)
     {
+        _googleButtonMode = mode;
         switch (mode)
         {
             case "loading":
                 GoogleSignInButton.IsEnabled = false;
                 GoogleButtonText.Text = "Connecting to Google...";
+                if (GoogleGBadge != null) GoogleGBadge.Visibility = Visibility.Collapsed;
                 GoogleGLogo.Visibility = Visibility.Collapsed;
                 GoogleCheckIcon.Visibility = Visibility.Collapsed;
                 GoogleAuthProgressRing.Visibility = Visibility.Visible;
@@ -1023,11 +1123,12 @@ public sealed partial class LaunchPage : Page
             case "success":
                 GoogleSignInButton.IsEnabled = false;
                 GoogleButtonText.Text = "Google Account Connected";
-                GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245));
-                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70));
+                GoogleSignInButton.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+                GoogleSignInButton.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
+                GoogleButtonText.Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush");
                 GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
                 GoogleAuthProgressRing.IsActive = false;
+                if (GoogleGBadge != null) GoogleGBadge.Visibility = Visibility.Collapsed;
                 GoogleGLogo.Visibility = Visibility.Collapsed;
                 GoogleCheckIcon.Visibility = Visibility.Visible;
                 break;
@@ -1035,11 +1136,12 @@ public sealed partial class LaunchPage : Page
             case "invigilator":
                 GoogleSignInButton.IsEnabled = false;
                 GoogleButtonText.Text = "Invigilator Authorized";
-                GoogleSignInButton.Background = new SolidColorBrush(Color.FromArgb(255, 236, 253, 245));
-                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 6, 95, 70));
+                GoogleSignInButton.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+                GoogleSignInButton.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
+                GoogleButtonText.Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush");
                 GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
                 GoogleAuthProgressRing.IsActive = false;
+                if (GoogleGBadge != null) GoogleGBadge.Visibility = Visibility.Collapsed;
                 GoogleGLogo.Visibility = Visibility.Collapsed;
                 GoogleCheckIcon.Visibility = Visibility.Visible;
                 break;
@@ -1047,9 +1149,10 @@ public sealed partial class LaunchPage : Page
             default:
                 GoogleSignInButton.IsEnabled = true;
                 GoogleButtonText.Text = "Continue with Google";
-                GoogleSignInButton.Background = new SolidColorBrush(Colors.White);
-                GoogleSignInButton.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 226, 232, 240));
-                GoogleButtonText.Foreground = new SolidColorBrush(Color.FromArgb(255, 15, 23, 42));
+                GoogleSignInButton.Background = KlyroThemeManager.ResolveBrush("GoogleBtnBgBrush");
+                GoogleSignInButton.BorderBrush = KlyroThemeManager.ResolveBrush("GoogleBtnBorderBrush");
+                GoogleButtonText.Foreground = KlyroThemeManager.ResolveBrush("GoogleBtnFgBrush");
+                if (GoogleGBadge != null) GoogleGBadge.Visibility = Visibility.Visible;
                 GoogleGLogo.Visibility = Visibility.Visible;
                 GoogleCheckIcon.Visibility = Visibility.Collapsed;
                 GoogleAuthProgressRing.Visibility = Visibility.Collapsed;
@@ -1194,7 +1297,7 @@ public sealed partial class LaunchPage : Page
 
     private void CloseButton_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        CloseIconPath.Stroke = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+        CloseIconPath.Stroke = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1221,45 +1324,53 @@ public sealed partial class LaunchPage : Page
 
     private void FeatureCard_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
+        var bg = KlyroThemeManager.ResolveBrush("MutedBgBrush");
+        var border = KlyroThemeManager.ResolveBrush("HoverBorderBrush");
+        var fg = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+
         if (ReferenceEquals(sender, WCard1))
         {
-            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            WIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            WIconBorder1.Background = bg;
+            WIconBorder1.BorderBrush = border;
+            WText1.Foreground = fg;
         }
         else if (ReferenceEquals(sender, WCard2))
         {
-            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            WIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            WIconBorder2.Background = bg;
+            WIconBorder2.BorderBrush = border;
+            WText2.Foreground = fg;
         }
         else if (ReferenceEquals(sender, WCard3))
         {
-            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            WIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            WText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            WIconBorder3.Background = bg;
+            WIconBorder3.BorderBrush = border;
+            WText3.Foreground = fg;
         }
     }
 
     private void FeatureCard_PointerExited(object sender, PointerRoutedEventArgs e)
     {
+        var bg = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+        var border = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        var fg = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+
         if (ReferenceEquals(sender, WCard1))
         {
-            WIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            WIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            WText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            WIconBorder1.Background = bg;
+            WIconBorder1.BorderBrush = border;
+            WText1.Foreground = fg;
         }
         else if (ReferenceEquals(sender, WCard2))
         {
-            WIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            WIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            WText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            WIconBorder2.Background = bg;
+            WIconBorder2.BorderBrush = border;
+            WText2.Foreground = fg;
         }
         else if (ReferenceEquals(sender, WCard3))
         {
-            WIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            WIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            WText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            WIconBorder3.Background = bg;
+            WIconBorder3.BorderBrush = border;
+            WText3.Foreground = fg;
         }
     }
 
@@ -1344,6 +1455,7 @@ public sealed partial class LaunchPage : Page
                 if (GoogleAuthWebView.CoreWebView2 != null)
                 {
                     WebViewEnvironmentHelper.ConfigureStandardSettings(GoogleAuthWebView.CoreWebView2.Settings, false);
+                    KlyroThemeManager.ApplyToWebView(GoogleAuthWebView.CoreWebView2);
 
                     GoogleAuthWebView.CoreWebView2.NavigationStarting += GoogleAuthWebView_NavigationStarting;
                     GoogleAuthWebView.CoreWebView2.NavigationCompleted += GoogleAuthWebView_NavigationCompleted;
@@ -2154,6 +2266,7 @@ public sealed partial class LaunchPage : Page
                 if (CampusPortalWebView.CoreWebView2 != null)
                 {
                     WebViewEnvironmentHelper.ConfigureStandardSettings(CampusPortalWebView.CoreWebView2.Settings, false);
+                    KlyroThemeManager.ApplyToWebView(CampusPortalWebView.CoreWebView2);
                     CampusPortalWebView.CoreWebView2.NavigationCompleted += (s, args) =>
                     {
                         CampusPortalWebViewLoading.Visibility = Visibility.Collapsed;
@@ -2195,7 +2308,7 @@ public sealed partial class LaunchPage : Page
     {
         InvigilatorPinBox.Password = string.Empty;
         InvigilatorPinError.Visibility = Visibility.Collapsed;
-        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        InvigilatorPinBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
         InvigilatorBypassModal.Visibility = Visibility.Visible;
         DispatcherQueue.TryEnqueue(() => InvigilatorPinBox.Focus(FocusState.Programmatic));
     }
@@ -2232,12 +2345,12 @@ public sealed partial class LaunchPage : Page
 
     private void InvigilatorPinBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+        InvigilatorPinBorder.BorderBrush = KlyroThemeManager.ResolveBrush("FocusAccentBrush");
     }
 
     private void InvigilatorPinBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        InvigilatorPinBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        InvigilatorPinBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
     }
 
     private void InvigilatorPinBox_PasswordChanged(object sender, RoutedEventArgs e)
@@ -2459,14 +2572,15 @@ public sealed partial class LaunchPage : Page
 
     private void ApplyPreflightSummaryState(string state)
     {
+        _preflightSummaryState = state;
         switch (state)
         {
             case "passed":
                 PreflightCheckingTitleText.Text = "Environment ready";
                 PreflightCheckingBodyText.Text = "All checks passed. Opening your assessment...";
                 PreflightSummaryLabel.Text = "All checks passed";
-                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                PreflightSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                PreflightSummaryDot.Fill = KlyroThemeManager.ResolveBrush("SuccessBrush");
                 PreflightFootnoteText.Text = "Launching secure assessment workspace...";
                 PreflightFootnoteText.Visibility = Visibility.Visible;
                 break;
@@ -2475,8 +2589,8 @@ public sealed partial class LaunchPage : Page
                 PreflightCheckingTitleText.Text = "Verification incomplete";
                 PreflightCheckingBodyText.Text = "Resolve the highlighted item below and try again.";
                 PreflightSummaryLabel.Text = "Action required";
-                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                PreflightSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("DangerBrush");
+                PreflightSummaryDot.Fill = KlyroThemeManager.ResolveBrush("DangerBrush");
                 PreflightFootnoteText.Visibility = Visibility.Collapsed;
                 break;
 
@@ -2484,8 +2598,8 @@ public sealed partial class LaunchPage : Page
                 PreflightCheckingTitleText.Text = "Verifying environment";
                 PreflightCheckingBodyText.Text = "Confirming your account, network, and device security.";
                 PreflightSummaryLabel.Text = "Running checks";
-                PreflightSummaryLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 203, 213, 225));
-                PreflightSummaryDot.Fill = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                PreflightSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+                PreflightSummaryDot.Fill = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
                 PreflightFootnoteText.Text = "Keep Klyro open while checks run.";
                 PreflightFootnoteText.Visibility = Visibility.Visible;
                 break;
@@ -2561,6 +2675,7 @@ public sealed partial class LaunchPage : Page
 
     private void ResetPreflightCheckingUi()
     {
+        _latestPreflightItems.Clear();
         PreflightRetryContainer.Visibility = Visibility.Collapsed;
         RemoteAccessErrorStateGrid.Visibility = Visibility.Collapsed;
         RemoteAccessErrorStateGrid.Opacity = 0.0;
@@ -2593,11 +2708,11 @@ public sealed partial class LaunchPage : Page
     {
         cardBorder.Background = new SolidColorBrush(Colors.Transparent);
         cardBorder.BorderBrush = new SolidColorBrush(Colors.Transparent);
-        iconTile.Opacity = 0.45;
-        iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-        titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+        iconTile.Opacity = 0.72;
+        iconTile.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        titleText.Foreground = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
         subtitleText.Text = "Pending";
-        subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139));
+        subtitleText.Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush");
 
         passedIcon.Visibility = Visibility.Collapsed;
         progressRing.IsActive = false;
@@ -2607,11 +2722,12 @@ public sealed partial class LaunchPage : Page
 
         statusText.Text = string.Empty;
         statusText.Visibility = Visibility.Collapsed;
-        segment.Background = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
+        segment.Background = KlyroThemeManager.ResolveBrush("LineBorderBrush");
     }
 
     private void UpdateCardProgressUi(PreflightItemProgress item)
     {
+        _latestPreflightItems[item.Id] = item;
         Border cardBorder;
         Border iconTile;
         TextBlock titleText;
@@ -2694,12 +2810,12 @@ public sealed partial class LaunchPage : Page
         switch (item.State)
         {
             case PreflightCheckState.Checking:
-                cardBorder.Background = new SolidColorBrush(Color.FromArgb(255, 21, 32, 54)); // Subtle active row elevation
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)); // Left 3px cyan accent
+                cardBorder.Background = KlyroThemeManager.ResolveBrush("CheckingSurfaceBrush");
+                cardBorder.BorderBrush = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
                 iconTile.Opacity = 1.0;
-                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
-                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+                iconTile.BorderBrush = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+                titleText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+                subtitleText.Foreground = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
 
                 passedIcon.Visibility = Visibility.Collapsed;
                 waitingIcon.Visibility = Visibility.Collapsed;
@@ -2708,18 +2824,18 @@ public sealed partial class LaunchPage : Page
                 progressRing.IsActive = true;
 
                 statusText.Text = "Checking";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                statusText.Foreground = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
                 statusText.Visibility = Visibility.Visible;
-                segment.Background = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
+                segment.Background = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
                 break;
 
             case PreflightCheckState.Passed:
                 cardBorder.Background = new SolidColorBrush(Colors.Transparent);
                 cardBorder.BorderBrush = new SolidColorBrush(Colors.Transparent);
                 iconTile.Opacity = 1.0;
-                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
-                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+                iconTile.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+                titleText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+                subtitleText.Foreground = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
 
                 progressRing.IsActive = false;
                 progressRing.Visibility = Visibility.Collapsed;
@@ -2730,7 +2846,7 @@ public sealed partial class LaunchPage : Page
                 if (item.LatencyMs > 0 && (item.Id == PreflightCheckId.Internet || item.Id == PreflightCheckId.AssessmentService))
                 {
                     statusText.Text = $"{item.LatencyMs} ms";
-                    statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 100, 116, 139));
+                    statusText.Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush");
                     statusText.Visibility = Visibility.Visible;
                 }
                 else
@@ -2738,16 +2854,16 @@ public sealed partial class LaunchPage : Page
                     statusText.Text = string.Empty;
                     statusText.Visibility = Visibility.Collapsed;
                 }
-                segment.Background = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+                segment.Background = KlyroThemeManager.ResolveBrush("SuccessBrush");
                 break;
 
             case PreflightCheckState.Failed:
-                cardBorder.Background = new SolidColorBrush(Color.FromArgb(255, 30, 17, 21));
-                cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                cardBorder.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+                cardBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBrush");
                 iconTile.Opacity = 1.0;
-                iconTile.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 92, 29, 36));
-                titleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
-                subtitleText.Foreground = new SolidColorBrush(Color.FromArgb(255, 252, 165, 165));
+                iconTile.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                titleText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+                subtitleText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
 
                 progressRing.IsActive = false;
                 progressRing.Visibility = Visibility.Collapsed;
@@ -2756,9 +2872,9 @@ public sealed partial class LaunchPage : Page
                 failedIcon.Visibility = Visibility.Visible;
 
                 statusText.Text = "Failed";
-                statusText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                statusText.Foreground = KlyroThemeManager.ResolveBrush("DangerBrush");
                 statusText.Visibility = Visibility.Visible;
-                segment.Background = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+                segment.Background = KlyroThemeManager.ResolveBrush("DangerBrush");
                 break;
 
             case PreflightCheckState.Waiting:
@@ -2967,69 +3083,77 @@ public sealed partial class LaunchPage : Page
 
     private void CapCard_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
+        var bg = KlyroThemeManager.ResolveBrush("MutedBgBrush");
+        var border = KlyroThemeManager.ResolveBrush("HoverBorderBrush");
+        var fg = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+
         if (ReferenceEquals(sender, CapCard1))
         {
-            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            CapIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            CapIconBorder1.Background = bg;
+            CapIconBorder1.BorderBrush = border;
+            CapText1.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard2))
         {
-            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            CapIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            CapIconBorder2.Background = bg;
+            CapIconBorder2.BorderBrush = border;
+            CapText2.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard3))
         {
-            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            CapIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            CapIconBorder3.Background = bg;
+            CapIconBorder3.BorderBrush = border;
+            CapText3.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard4))
         {
-            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            CapIconBorder4.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText4.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            CapIconBorder4.Background = bg;
+            CapIconBorder4.BorderBrush = border;
+            CapText4.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard5))
         {
-            CapIconBorder5.Background = new SolidColorBrush(Color.FromArgb(255, 22, 32, 51));
-            CapIconBorder5.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248));
-            CapText5.Foreground = new SolidColorBrush(Color.FromArgb(255, 248, 250, 252));
+            CapIconBorder5.Background = bg;
+            CapIconBorder5.BorderBrush = border;
+            CapText5.Foreground = fg;
         }
     }
 
     private void CapCard_PointerExited(object sender, PointerRoutedEventArgs e)
     {
+        var bg = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+        var border = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        var fg = KlyroThemeManager.ResolveBrush("InkSecondaryBrush");
+
         if (ReferenceEquals(sender, CapCard1))
         {
-            CapIconBorder1.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            CapIconBorder1.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            CapText1.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            CapIconBorder1.Background = bg;
+            CapIconBorder1.BorderBrush = border;
+            CapText1.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard2))
         {
-            CapIconBorder2.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            CapIconBorder2.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            CapText2.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            CapIconBorder2.Background = bg;
+            CapIconBorder2.BorderBrush = border;
+            CapText2.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard3))
         {
-            CapIconBorder3.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            CapIconBorder3.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            CapText3.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            CapIconBorder3.Background = bg;
+            CapIconBorder3.BorderBrush = border;
+            CapText3.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard4))
         {
-            CapIconBorder4.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            CapIconBorder4.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            CapText4.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            CapIconBorder4.Background = bg;
+            CapIconBorder4.BorderBrush = border;
+            CapText4.Foreground = fg;
         }
         else if (ReferenceEquals(sender, CapCard5))
         {
-            CapIconBorder5.Background = new SolidColorBrush(Color.FromArgb(255, 17, 24, 39));
-            CapIconBorder5.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 30, 41, 59));
-            CapText5.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
+            CapIconBorder5.Background = bg;
+            CapIconBorder5.BorderBrush = border;
+            CapText5.Foreground = fg;
         }
     }
 

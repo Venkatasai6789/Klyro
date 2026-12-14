@@ -33,6 +33,7 @@ public partial class App : Application
     {
         _instance = this;
         InitializeComponent();
+        KlyroThemeManager.Initialize();
 
         // Prevent WinUI from calling RoFailFastWithErrorContext on internal XAML errors
         // This is the primary defense against 0xc000027b (STATUS_STOWED_EXCEPTION) crashes

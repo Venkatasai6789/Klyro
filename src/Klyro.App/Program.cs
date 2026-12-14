@@ -146,6 +146,9 @@ public static class Program
                     var sessionFile = Path.Combine(klyroDir, "session_recovery.json");
                     if (File.Exists(sessionFile)) File.Delete(sessionFile);
 
+                    var themeFile = Path.Combine(klyroDir, ThemePreferenceService.DefaultFileName);
+                    if (File.Exists(themeFile)) File.Delete(themeFile);
+
                     var profilesDir = Path.Combine(klyroDir, "Profiles");
                     if (Directory.Exists(profilesDir)) Directory.Delete(profilesDir, recursive: true);
 

@@ -43,13 +43,23 @@ token*.json
 # 2. Klyro Local Runtime Profiles, Storage & Diagnostic Logs
 # -----------------------------------------------------------------------------
 onboarding_state.json
+theme_preference.json
+theme_preference.json.tmp
 session_recovery.json
 auth_session.dat
 auth_session.dat.tmp
 boot.log
 **/Profiles/
+**/AvatarCache/
 **/EBWebView/
 **/Logs/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 *.jsonl
 *.log
 *.binlog

@@ -6,18 +6,13 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:Klyro_App"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    FontFamily="{StaticResource KlyroBodyFontFamily}"
     Loaded="Page_Loaded"
-    RequestedTheme="Dark"
+    Unloaded="Page_Unloaded"
     mc:Ignorable="d">
 
     <Page.Resources>
-        <!-- Semantic Surface & Border Tokens -->
-        <SolidColorBrush x:Key="OverlayCardSurfaceBrush" Color="#111827" />
-        <SolidColorBrush x:Key="OverlayElevatedSurfaceBrush" Color="#162033" />
-        <SolidColorBrush x:Key="OverlayInputSurfaceBrush" Color="#0B0F17" />
-        <SolidColorBrush x:Key="OverlayHairlineBorderBrush" Color="#1E293B" />
-        <SolidColorBrush x:Key="OverlayHoverBorderBrush" Color="#2B3F66" />
-        <SolidColorBrush x:Key="OverlayFocusBorderBrush" Color="#3B82F6" />
+        <!-- Overlay & control tokens resolve dynamically from KlyroThemeResources.xaml -->
 
         <!-- Minimal Ghost Icon Button (Header Left Navigation: Back, Forward, Refresh, Home) -->
         <Style x:Key="ToolbarIconButtonStyle" TargetType="Button">
@@ -30,8 +25,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -45,12 +40,12 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#162033" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedBgBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedPressedBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -77,8 +72,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -109,7 +104,7 @@
                             </VisualStateManager.VisualStateGroups>
                             <Grid>
                                 <Border x:Name="StateOverlay"
-                                        Background="#FFFFFF"
+                                        Background="{ThemeResource ControlStateOverlayBrush}"
                                         CornerRadius="{TemplateBinding CornerRadius}"
                                         Opacity="0"
                                         IsHitTestVisible="False" />
@@ -126,19 +121,20 @@
             </Setter>
         </Style>
 
-        <!-- Hero Pill Search CTA Button (Klyro Royal Blue) -->
+        <!-- Hero Pill Search CTA Button (Soft Klyro Sapphire-Cobalt Token) -->
         <Style x:Key="HeroSearchButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#0066FF" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#2563EB" />
+            <Setter Property="Background" Value="{ThemeResource PrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource OnPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource PrimaryRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="19" />
             <Setter Property="Height" Value="38" />
             <Setter Property="MinWidth" Value="102" />
             <Setter Property="Padding" Value="22,0" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -152,14 +148,14 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#1A75FF" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#3B82F6" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource PrimaryHoverBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource PrimaryHoverRimBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#0052CC" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#1D4ED8" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource PrimaryPressedBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource PrimaryPressedRimBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -181,18 +177,18 @@
             </Setter>
         </Style>
 
-        <!-- Allowed Portal Tile Style (Clean Reference Proportion + Klyro Midnight Surface) -->
+        <!-- Allowed Portal Tile Style -->
         <Style x:Key="PortalTileButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="168" />
             <Setter Property="Height" Value="104" />
             <Setter Property="Padding" Value="14,12" />
             <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Background" Value="#111827" />
-            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="Background" Value="{ThemeResource SurfaceBgBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource LineBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -206,14 +202,14 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#162033" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#2B3F66" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedBgBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource HoverBorderBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#0E1525" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#38BDF8" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedPressedBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource FocusAccentBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -240,17 +236,17 @@
             <Setter Property="Height" Value="40" />
             <Setter Property="CornerRadius" Value="20" />
             <Setter Property="Padding" Value="24,0" />
-            <Setter Property="Background" Value="#0066FF" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#2563EB" />
+            <Setter Property="Background" Value="{ThemeResource PrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource OnPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource PrimaryRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -264,14 +260,14 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#1A75FF" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#3B82F6" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource PrimaryHoverBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource PrimaryHoverRimBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#0052CC" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#1D4ED8" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource PrimaryPressedBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource PrimaryPressedRimBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -298,17 +294,17 @@
             <Setter Property="Height" Value="40" />
             <Setter Property="CornerRadius" Value="20" />
             <Setter Property="Padding" Value="20,0" />
-            <Setter Property="Background" Value="#162033" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
-            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="Background" Value="{ThemeResource SecondaryBtnBgBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource InkPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SecondaryBtnBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -322,14 +318,14 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#2B3F66" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource SecondaryBtnHoverBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource SecondaryBtnHoverBorderBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#0F172A" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#334155" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource SecondaryBtnPressedBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource SecondaryBtnHoverBorderBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -356,17 +352,17 @@
             <Setter Property="Height" Value="40" />
             <Setter Property="CornerRadius" Value="20" />
             <Setter Property="Padding" Value="20,0" />
-            <Setter Property="Background" Value="#DC2626" />
+            <Setter Property="Background" Value="{ThemeResource DangerBtnBgBrush}" />
             <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#EF4444" />
+            <Setter Property="BorderBrush" Value="{ThemeResource DangerBtnBgBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#FCA5A5" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource DangerBtnBgBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -380,14 +376,14 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#EF4444" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#F87171" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource DangerBtnHoverBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource DangerBtnHoverBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#B91C1C" />
-                                            <Setter Target="RootBorder.BorderBrush" Value="#DC2626" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource DangerBtnPressedBrush}" />
+                                            <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource DangerBtnPressedBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -414,17 +410,17 @@
             <Setter Property="Height" Value="30" />
             <Setter Property="CornerRadius" Value="15" />
             <Setter Property="Padding" Value="14,0" />
-            <Setter Property="Background" Value="#162033" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
-            <Setter Property="BorderBrush" Value="#1E293B" />
+            <Setter Property="Background" Value="{ThemeResource SecondaryBtnBgBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource InkPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SecondaryBtnBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -438,12 +434,12 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="StateOverlay.Opacity" Value="0.08" />
+                                            <Setter Target="StateOverlay.Opacity" Value="0.06" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="StateOverlay.Opacity" Value="0.14" />
+                                            <Setter Target="StateOverlay.Opacity" Value="0.11" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -455,7 +451,7 @@
                             </VisualStateManager.VisualStateGroups>
                             <Grid>
                                 <Border x:Name="StateOverlay"
-                                        Background="#FFFFFF"
+                                        Background="{ThemeResource ControlStateOverlayBrush}"
                                         CornerRadius="{TemplateBinding CornerRadius}"
                                         Opacity="0"
                                         IsHitTestVisible="False" />
@@ -483,8 +479,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#38BDF8" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#0B0F17" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SurfaceBgBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -498,12 +494,12 @@
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#162033" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedBgBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Pressed">
                                         <VisualState.Setters>
-                                            <Setter Target="RootBorder.Background" Value="#1E293B" />
+                                            <Setter Target="RootBorder.Background" Value="{ThemeResource MutedPressedBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Disabled">
@@ -527,11 +523,11 @@
 
         <!-- Clean Vertically-Centered Pill PasswordBox (for Proctor PIN & Wi-Fi Password) -->
         <Style x:Key="CleanPillPasswordBoxStyle" TargetType="PasswordBox">
-            <Setter Property="Foreground" Value="#F8FAFC" />
+            <Setter Property="Foreground" Value="{ThemeResource InkPrimaryBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="SelectionHighlightColor" Value="#2563EB" />
+            <Setter Property="SelectionHighlightColor" Value="{ThemeResource FocusAccentBrush}" />
             <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Auto" />
@@ -568,39 +564,39 @@
                                                             <VisualState x:Name="Indeterminate" />
                                                             <VisualState x:Name="PointerOver">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedBgBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="Pressed">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedPressedBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="Checked" />
                                                             <VisualState x:Name="IndeterminatePointerOver">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedBgBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="CheckedPointerOver">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#162033" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#F8FAFC" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedBgBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="CheckedPressed">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedPressedBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="IndeterminatePressed">
                                                                 <VisualState.Setters>
-                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="#1E293B" />
-                                                                    <Setter Target="GlyphElement.Foreground" Value="#FFFFFF" />
+                                                                    <Setter Target="ButtonLayoutGrid.Background" Value="{ThemeResource MutedPressedBrush}" />
+                                                                    <Setter Target="GlyphElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                                                 </VisualState.Setters>
                                                             </VisualState>
                                                             <VisualState x:Name="Disabled">
@@ -611,7 +607,7 @@
                                                         </VisualStateGroup>
                                                     </VisualStateManager.VisualStateGroups>
                                                     <TextBlock x:Name="GlyphElement"
-                                                               Foreground="#94A3B8"
+                                                               Foreground="{ThemeResource InkSecondaryBrush}"
                                                                VerticalAlignment="Center"
                                                                HorizontalAlignment="Center"
                                                                FontStyle="Normal"
@@ -631,21 +627,21 @@
                                 <VisualStateGroup x:Name="CommonStates">
                                     <VisualState x:Name="Disabled">
                                         <VisualState.Setters>
-                                            <Setter Target="ContentElement.Foreground" Value="#64748B" />
-                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#475569" />
+                                            <Setter Target="ContentElement.Foreground" Value="{ThemeResource InkMutedBrush}" />
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="{ThemeResource InkMutedBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Normal" />
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
-                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#94A3B8" />
-                                            <Setter Target="ContentElement.Foreground" Value="#FFFFFF" />
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="{ThemeResource InkSecondaryBrush}" />
+                                            <Setter Target="ContentElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="Focused">
                                         <VisualState.Setters>
-                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#64748B" />
-                                            <Setter Target="ContentElement.Foreground" Value="#FFFFFF" />
+                                            <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="{ThemeResource InkMutedBrush}" />
+                                            <Setter Target="ContentElement.Foreground" Value="{ThemeResource InkPrimaryBrush}" />
                                         </VisualState.Setters>
                                     </VisualState>
                                 </VisualStateGroup>
@@ -707,7 +703,7 @@
                             <TextBlock x:Name="PlaceholderTextContentPresenter"
                                        Grid.Row="1"
                                        Grid.Column="0"
-                                       Foreground="#64748B"
+                                       Foreground="{ThemeResource InkMutedBrush}"
                                        Margin="0"
                                        Padding="{TemplateBinding Padding}"
                                        FontFamily="{TemplateBinding FontFamily}"
@@ -740,7 +736,7 @@
         </Style>
     </Page.Resources>
 
-    <Grid x:Name="RootGrid" Background="#0B0F17">
+    <Grid x:Name="RootGrid" Background="{ThemeResource ShellBgBrush}">
         <Grid.RowDefinitions>
             <!-- Browser Chrome: Tab Strip (Row 0a) + Navigation Toolbar (Row 0b) -->
             <RowDefinition Height="Auto" />
@@ -753,7 +749,7 @@
         <!-- ═══════════════════════════════════════════════════════════════ -->
         <StackPanel Grid.Row="0">
             <!-- Row 0a: Full-Height Attached Browser Tabs Strip (Zero Top/Left Space, 12px Top Radius, 0px Bottom Radius) -->
-            <Grid Height="40" Background="#070A11" Canvas.ZIndex="2">
+            <Grid Height="40" Background="{ThemeResource CanvasBgBrush}" Canvas.ZIndex="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -763,7 +759,7 @@
                 <Border Grid.ColumnSpan="2"
                         VerticalAlignment="Bottom"
                         Height="1"
-                        Background="#162032"
+                        Background="{ThemeResource LineBorderBrush}"
                         IsHitTestVisible="False" />
 
                 <!-- Tabs Strip: Flush Top & Left (Zero Gap Above Tabs & Zero Gap Between Tabs) -->
@@ -780,12 +776,12 @@
                             Padding="20,0"
                             HorizontalContentAlignment="Left"
                             CornerRadius="12,12,0,0"
-                            Background="#0B0F17"
-                            BorderBrush="#1E293B"
+                            Background="{ThemeResource ShellBgBrush}"
+                            BorderBrush="{ThemeResource LineBorderBrush}"
                             BorderThickness="1,1,1,0">
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Image Source="ms-appx:///Assets/Klyro_Logo.png" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
-                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TabAssessmentText" Text="Assessment Home" FontSize="12.5" FontWeight="Medium" CharacterSpacing="-6" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -802,8 +798,8 @@
                                 Padding="20,0"
                                 HorizontalContentAlignment="Left"
                                 CornerRadius="12,12,0,0"
-                                Background="#0A1819"
-                                BorderBrush="#133429"
+                                Background="{ThemeResource SuccessSurfaceBrush}"
+                                BorderBrush="{ThemeResource SuccessBorderBrush}"
                                 BorderThickness="1,1,1,0">
                             <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                                 <ContentControl x:Name="TabWifiIconHost"
@@ -812,7 +808,7 @@
                                                 VerticalAlignment="Center"
                                                 HorizontalContentAlignment="Center"
                                                 VerticalContentAlignment="Center" />
-                                <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="12.5" FontWeight="SemiBold" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TabWifiTitle" Text="Campus Wi-Fi" FontSize="12.5" FontWeight="Medium" CharacterSpacing="-6" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -860,7 +856,7 @@
             </Grid>
 
             <!-- Row 0b: Navigation Toolbar & Enlarged Capsule Address Bar (Height 56px) -->
-            <Grid Height="56" Background="#0B0F17" BorderBrush="#162032" BorderThickness="0,0,0,1" Padding="16,0">
+            <Grid Height="56" Background="{ThemeResource ShellBgBrush}" BorderBrush="{ThemeResource LineBorderBrush}" BorderThickness="0,0,0,1" Padding="16,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -877,7 +873,7 @@
                             IsEnabled="False">
                         <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
-                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                <Path Stroke="{ThemeResource InkPrimaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Data="M19,12 H5 M11,6 L5,12 L11,18" />
                             </Canvas>
                         </Viewbox>
@@ -890,7 +886,7 @@
                             IsEnabled="False">
                         <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
-                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                <Path Stroke="{ThemeResource InkPrimaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Data="M5,12 H19 M13,6 L19,12 L13,18" />
                             </Canvas>
                         </Viewbox>
@@ -902,7 +898,7 @@
                             Click="NavRefresh_Click">
                         <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
-                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                <Path Stroke="{ThemeResource InkPrimaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Data="M20,12 A8,8 0 1 1 17.66,6.34 M20,4 V9 H15" />
                             </Canvas>
                         </Viewbox>
@@ -915,7 +911,7 @@
                             IsEnabled="False">
                         <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
-                                <Path Stroke="#CBD5E1" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                <Path Stroke="{ThemeResource InkPrimaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Data="M4.5,10.75 L12,4.5 L19.5,10.75 V18.5 C19.5,19.33 18.83,20 18,20 H14.5 V14.5 H9.5 V20 H6 C5.17,20 4.5,19.33 4.5,18.5 Z" />
                             </Canvas>
                         </Viewbox>
@@ -925,8 +921,8 @@
                 <!-- Header Center: Enlarged Capsule Address / Search Bar (Height 40px, MaxWidth 760px) -->
                 <Border x:Name="ToolbarUrlBorder"
                         Grid.Column="1"
-                        Background="#111827"
-                        BorderBrush="#1E293B"
+                        Background="{ThemeResource SurfaceBgBrush}"
+                        BorderBrush="{ThemeResource LineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="20"
                         Height="40"
@@ -953,7 +949,8 @@
                                  PlaceholderText="Search or enter an allowed URL"
                                  Text=""
                                  FontSize="13.5"
-                                 Foreground="#F8FAFC"
+                                 CharacterSpacing="-6"
+                                 Foreground="{ThemeResource InkPrimaryBrush}"
                                  Background="Transparent"
                                  BorderThickness="0"
                                  MinHeight="0"
@@ -972,12 +969,12 @@
                                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                                 <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
                                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#64748B" />
-                                <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#94A3B8" />
-                                <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#64748B" />
-                                <SolidColorBrush x:Key="TextControlForeground" Color="#F8FAFC" />
-                                <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FFFFFF" />
-                                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
+                                <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="InkMutedBrush" />
+                                <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="InkSecondaryBrush" />
+                                <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="InkMutedBrush" />
+                                <StaticResource x:Key="TextControlForeground" ResourceKey="InkPrimaryBrush" />
+                                <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="InkPrimaryBrush" />
+                                <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="InkPrimaryBrush" />
                             </TextBox.Resources>
                         </TextBox>
                         <Button Grid.Column="2"
@@ -990,7 +987,7 @@
                                 VerticalAlignment="Center">
                             <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="24" Height="24">
-                                    <Path Stroke="#94A3B8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                    <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Data="M5,12 H19 M13,6 L19,12 L13,18" />
                                 </Canvas>
                             </Viewbox>
@@ -1004,8 +1001,8 @@
                     <Button x:Name="WifiPortalButton"
                             Style="{StaticResource DynamicSurfaceButtonStyle}"
                             Click="WifiPortalButton_Click"
-                            Background="#162238"
-                            BorderBrush="#253554"
+                            Background="{ThemeResource WarningSurfaceBrush}"
+                            BorderBrush="{ThemeResource WarningBorderBrush}"
                             BorderThickness="1"
                             Padding="14,5"
                             Height="38"
@@ -1015,12 +1012,12 @@
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16" VerticalAlignment="Center">
                                 <Canvas Width="24" Height="24">
-                                    <Path Stroke="#38BDF8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                    <Path Stroke="{ThemeResource WarningBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           Data="M3.37,9.87 A12.2,12.2 0 0 1 20.63,9.87 M6.06,12.56 A8.4,8.4 0 0 1 17.94,12.56 M8.75,15.25 A4.6,4.6 0 0 1 15.25,15.25" />
-                                    <Ellipse Canvas.Left="10.7" Canvas.Top="17.2" Width="2.6" Height="2.6" Fill="#38BDF8" />
+                                    <Ellipse Canvas.Left="10.7" Canvas.Top="17.2" Width="2.6" Height="2.6" Fill="{ThemeResource WarningBrush}" />
                                 </Canvas>
                             </Viewbox>
-                            <TextBlock Text="Campus Wi-Fi Login" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock Text="Campus Wi-Fi Login" FontSize="12.5" FontWeight="Medium" Foreground="{ThemeResource WarningTextStrongBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -1035,8 +1032,8 @@
                             BorderThickness="0"
                             CornerRadius="19">
                         <Border x:Name="NetworkQualityBadge"
-                                Background="#111827"
-                                BorderBrush="#1E293B"
+                                Background="{ThemeResource SurfaceBgBrush}"
+                                BorderBrush="{ThemeResource LineBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="19"
                                 Height="38"
@@ -1049,12 +1046,12 @@
                                                 VerticalAlignment="Center"
                                                 HorizontalContentAlignment="Center"
                                                 VerticalContentAlignment="Center" />
-                                <TextBlock x:Name="WifiSignalTextBlock" Text="--%" FontSize="12.5" FontWeight="SemiBold" Foreground="#E2E8F0" VerticalAlignment="Center" />
-                                <TextBlock Text="•" FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
-                                <TextBlock x:Name="PingTextBlock" Text="-- ms" FontSize="12.5" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center" />
+                                <TextBlock x:Name="WifiSignalTextBlock" Text="--%" FontSize="12.5" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="•" FontSize="11" Foreground="{ThemeResource InkMutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="PingTextBlock" Text="-- ms" FontSize="12.5" FontWeight="Medium" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SuccessBrush}" VerticalAlignment="Center" />
                                 <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="2,1,0,0">
                                     <Canvas Width="24" Height="24">
-                                        <Path Stroke="#64748B" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                        <Path Stroke="{ThemeResource InkMutedBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                               Data="M6.5,9.5 L12,15 L17.5,9.5" />
                                     </Canvas>
                                 </Viewbox>
@@ -1076,18 +1073,14 @@
                             VerticalAlignment="Center">
                         <Grid Width="36" Height="36">
                             <!-- Initials Circle -->
-                            <Ellipse x:Name="ProfileInitialsCircle" Width="36" Height="36" Fill="#162238" Stroke="#253554" StrokeThickness="1.5" />
-                            <TextBlock x:Name="ProfileInitialsText" Text="GU" FontSize="12.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Ellipse x:Name="ProfileInitialsCircle" Width="36" Height="36" Fill="{ThemeResource PrimaryActionBrush}" Stroke="{ThemeResource LineBorderBrush}" StrokeThickness="1.5" />
+                            <TextBlock x:Name="ProfileInitialsText" Text="GU" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource OnPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
                             <!-- Photo Circle (if Google photo loads) -->
-                            <Ellipse x:Name="ProfilePhotoCircle" Width="36" Height="36" Visibility="Collapsed">
+                            <Ellipse x:Name="ProfilePhotoCircle" Width="36" Height="36" Stroke="{ThemeResource LineBorderBrush}" StrokeThickness="1.5" Visibility="Collapsed">
                                 <Ellipse.Fill>
                                     <ImageBrush x:Name="ProfilePhotoBrush" Stretch="UniformToFill" />
                                 </Ellipse.Fill>
-                                <Ellipse.Stroke>
-                                    <SolidColorBrush Color="#253554" />
-                                </Ellipse.Stroke>
-                                <Ellipse.StrokeThickness>1.5</Ellipse.StrokeThickness>
                             </Ellipse>
                         </Grid>
                     </Button>
@@ -1098,7 +1091,7 @@
             </Grid>
 
             <!-- Page Loading Bar -->
-            <ProgressBar x:Name="PageLoadingProgressBar" VerticalAlignment="Bottom" Height="2" IsIndeterminate="True" Visibility="Collapsed" Foreground="#0066FF" />
+            <ProgressBar x:Name="PageLoadingProgressBar" VerticalAlignment="Bottom" Height="2" IsIndeterminate="True" Visibility="Collapsed" Foreground="{ThemeResource PrimaryActionBrush}" />
         </StackPanel>
 
         <!-- ═══════════════════════════════════════════════════════════════ -->
@@ -1111,17 +1104,9 @@
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- BROWSER HOME PAGE (Minimal Reference-Aligned Home Screen)   -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <Grid x:Name="ExamHomePageOverlay" Background="#0B0F17" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Visible" Canvas.ZIndex="10">
+            <Grid x:Name="ExamHomePageOverlay" Background="{ThemeResource ShellBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Visible" Canvas.ZIndex="10">
                 <!-- Subtle Single Ambient Center Glow -->
-                <Ellipse Width="640" Height="640" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-60,0,0" IsHitTestVisible="False">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="#141075FE" Offset="0.0" />
-                            <GradientStop Color="#0638BDF8" Offset="0.52" />
-                            <GradientStop Color="#00000000" Offset="1.0" />
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
+                <Ellipse Width="640" Height="640" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-60,0,0" Fill="{ThemeResource HomeAmbientGlowBrush}" IsHitTestVisible="False" />
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-24,0,0" MaxWidth="760">
                     <!-- 1. Centered Klyro Brand Logo (Directly on Canvas, No Double Border Ring) -->
@@ -1137,25 +1122,25 @@
                                 Spacing="26"
                                 Margin="0,18,0,24">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xEA18;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock Text="Protected Mode" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xEA18;" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Protected Mode" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE7F4;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock Text="Distraction Free" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE7F4;" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Distraction Free" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock Text="Allowlist Enforced" FontSize="12" FontWeight="Medium" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Allowlist Enforced" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- 3. Hero Pill Search Bar (Search Icon + Input + Royal Blue Search Button; Zero Image/Mic Icons) -->
+                    <!-- 3. Hero Pill Search Bar (Search Icon + Input + Monochrome Search Button; Zero Image/Mic Icons) -->
                     <Border x:Name="HomeSearchBarBorder"
                             Width="620" Height="50"
                             CornerRadius="25"
-                            Background="#111827"
-                            BorderBrush="#1E293B"
+                            Background="{ThemeResource SurfaceBgBrush}"
+                            BorderBrush="{ThemeResource LineBorderBrush}"
                             BorderThickness="1.5"
                             Padding="20,0,6,0"
                             HorizontalAlignment="Center">
@@ -1165,14 +1150,15 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="#64748B" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="{ThemeResource InkMutedBrush}" VerticalAlignment="Center" />
                             <TextBox x:Name="HomeSearchTextBox"
                                      Grid.Column="1"
                                      PlaceholderText="Search or enter an allowed URL"
                                      Background="Transparent"
                                      BorderThickness="0"
-                                     Foreground="#F8FAFC"
+                                     Foreground="{ThemeResource InkPrimaryBrush}"
                                      FontSize="14"
+                                     CharacterSpacing="-6"
                                      MinHeight="0"
                                      Padding="12,0"
                                      VerticalAlignment="Center"
@@ -1190,12 +1176,12 @@
                                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                                     <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
                                     <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#64748B" />
-                                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#94A3B8" />
-                                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#64748B" />
-                                    <SolidColorBrush x:Key="TextControlForeground" Color="#F8FAFC" />
-                                    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FFFFFF" />
-                                    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
+                                    <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="InkMutedBrush" />
+                                    <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="InkSecondaryBrush" />
+                                    <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="InkMutedBrush" />
+                                    <StaticResource x:Key="TextControlForeground" ResourceKey="InkPrimaryBrush" />
+                                    <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="InkPrimaryBrush" />
+                                    <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="InkPrimaryBrush" />
                                 </TextBox.Resources>
                             </TextBox>
                             <Button x:Name="HomeSearchGoButton"
@@ -1205,7 +1191,7 @@
                                     ToolTipService.ToolTip="Search allowed portals"
                                     AutomationProperties.Name="Search"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="Search" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <TextBlock Text="Search" FontSize="13.5" FontWeight="Medium" Foreground="{ThemeResource OnPrimaryBrush}" VerticalAlignment="Center" />
                             </Button>
                         </Grid>
                     </Border>
@@ -1231,7 +1217,7 @@
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
-                                <TextBlock Text="CodeChef" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                                <TextBlock Text="CodeChef" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -1256,7 +1242,7 @@
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
-                                <TextBlock Text="Google Forms" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                                <TextBlock Text="Google Forms" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -1266,9 +1252,9 @@
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- BLOCKED URL OVERLAY — Shield-Lock Emblem + Pill Go Back     -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <Grid x:Name="BlockedUrlOverlay" Background="#D9070A11" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30" Tapped="BlockedUrlOverlay_Tapped">
-                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
-                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+            <Grid x:Name="BlockedUrlOverlay" Background="{ThemeResource OverlayScrimBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30" Tapped="BlockedUrlOverlay_Tapped">
+                <Border Background="{ThemeResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         Width="400"
@@ -1280,18 +1266,18 @@
                         <!-- Custom Shield-Lock Vector Emblem -->
                         <Border Width="52" Height="52"
                                 CornerRadius="26"
-                                Background="#251318"
-                                BorderBrush="#5C1D24"
+                                Background="{ThemeResource DangerSurfaceBrush}"
+                                BorderBrush="{ThemeResource DangerBorderBrush}"
                                 BorderThickness="1"
                                 HorizontalAlignment="Center">
                             <Viewbox Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="24" Height="24">
-                                    <Path Fill="#1AEF4444" Stroke="#EF4444" StrokeThickness="1.75" StrokeLineJoin="Round"
+                                    <Path Fill="{ThemeResource DangerSurfaceBrush}" Stroke="{ThemeResource DangerBrush}" StrokeThickness="1.75" StrokeLineJoin="Round"
                                           Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
-                                    <Path Stroke="#FCA5A5" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                    <Path Stroke="{ThemeResource DangerTextStrongBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           Data="M9.5,11.2 V9.4 C9.5,8.0 10.6,7.0 12,7.0 C13.4,7.0 14.5,8.0 14.5,9.4 V11.2" />
-                                    <Rectangle Canvas.Left="8.3" Canvas.Top="11.2" Width="7.4" Height="5.4" RadiusX="1.4" RadiusY="1.4" Fill="#EF4444" />
-                                    <Ellipse Canvas.Left="11.1" Canvas.Top="13.0" Width="1.8" Height="1.8" Fill="#1F1216" />
+                                    <Rectangle Canvas.Left="8.3" Canvas.Top="11.2" Width="7.4" Height="5.4" RadiusX="1.4" RadiusY="1.4" Fill="{ThemeResource DangerBrush}" />
+                                    <Ellipse Canvas.Left="11.1" Canvas.Top="13.0" Width="1.8" Height="1.8" Fill="{ThemeResource SurfaceBgBrush}" />
                                 </Canvas>
                             </Viewbox>
                         </Border>
@@ -1299,16 +1285,18 @@
                         <!-- Minimal Copy -->
                         <StackPanel Spacing="6" HorizontalAlignment="Center">
                             <TextBlock Text="Website blocked"
+                                       FontFamily="{StaticResource KlyroDisplayFontFamily}"
                                        FontSize="17"
                                        FontWeight="SemiBold"
-                                       Foreground="#F8FAFC"
+                                       CharacterSpacing="-15"
+                                       Foreground="{ThemeResource InkPrimaryBrush}"
                                        HorizontalAlignment="Center"
                                        TextAlignment="Center" />
                             <TextBlock x:Name="BlockedUrlHostText"
                                        Text="This website is not permitted during your assessment."
                                        FontSize="13"
                                        LineHeight="19"
-                                       Foreground="#94A3B8"
+                                       Foreground="{ThemeResource InkSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        MaxWidth="320"
                                        HorizontalAlignment="Center"
@@ -1328,15 +1316,15 @@
             </Grid>
 
             <!-- Fallback / Error Card (Shown when navigation fails) -->
-            <Grid x:Name="ExamErrorOverlay" Background="#0B0F17" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="15">
-                <Border Background="#131B2E" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="12" Width="520" Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid x:Name="ExamErrorOverlay" Background="{ThemeResource ShellBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="15">
+                <Border Background="{ThemeResource SurfaceBgBrush}" BorderBrush="{ThemeResource LineBorderBrush}" BorderThickness="1" CornerRadius="12" Width="520" Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="16" HorizontalAlignment="Center">
-                        <FontIcon Glyph="&#xEB55;" FontSize="40" Foreground="#EF4444" HorizontalAlignment="Center" />
-                        <TextBlock Text="Assessment Service Unreachable" FontSize="18" FontWeight="Bold" Foreground="#E6EDF3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="ExamErrorMessage" Text="Unable to establish a secure connection to CodeChef. Please authenticate with campus Wi-Fi or check your internet connection." FontSize="13" Foreground="#94A3B8" TextWrapping="Wrap" TextAlignment="Center" />
+                        <FontIcon Glyph="&#xEB55;" FontSize="40" Foreground="{ThemeResource DangerBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Assessment Service Unreachable" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="18" FontWeight="SemiBold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="ExamErrorMessage" Text="Unable to establish a secure connection to CodeChef. Please authenticate with campus Wi-Fi or check your internet connection." FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,8,0,0">
-                            <Button Content="Open Campus Wi-Fi Login" Click="WifiPortalButton_Click" Style="{StaticResource AccentButtonStyle}" />
-                            <Button Content="Retry Connection" Click="NavRefresh_Click" />
+                            <Button Content="Open Campus Wi-Fi Login" Click="WifiPortalButton_Click" Style="{StaticResource PillPrimaryButtonStyle}" />
+                            <Button Content="Retry Connection" Click="NavRefresh_Click" Style="{StaticResource PillSecondaryButtonStyle}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -1346,68 +1334,68 @@
             <InfoBar x:Name="NoticeBar" Severity="Warning" IsOpen="False" IsClosable="True" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0" Canvas.ZIndex="10" />
 
             <!-- Pre-flight Environmental Verification Screen -->
-            <Grid x:Name="PreflightOverlay" Background="#0B0F17" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="20">
+            <Grid x:Name="PreflightOverlay" Background="{ThemeResource ShellBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="20">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Width="440">
-                    <TextBlock Text="Preparing Your Assessment Environment" FontSize="20" FontWeight="Bold" Foreground="#E6EDF3" HorizontalAlignment="Center" />
-                    <TextBlock Text="Please wait while Klyro verifies device and network security policies." FontSize="13" Foreground="#94A3B8" HorizontalAlignment="Center" />
-                    <ProgressBar x:Name="PreflightProgressBar" IsIndeterminate="True" Margin="0,8" />
+                    <TextBlock Text="Preparing Your Assessment Environment" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="20" FontWeight="Medium" CharacterSpacing="-20" Foreground="{ThemeResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Please wait while Klyro verifies device and network security policies." FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" HorizontalAlignment="Center" />
+                    <ProgressBar x:Name="PreflightProgressBar" IsIndeterminate="True" Margin="0,8" Foreground="{ThemeResource PrimaryActionBrush}" />
                     <StackPanel x:Name="PreflightCheckList" Spacing="8" Margin="0,8">
-                        <TextBlock x:Name="PfCheckSystem" Text="○ System security and operating system policy" FontSize="13" Foreground="#94A3B8" />
-                        <TextBlock x:Name="PfCheckConfig" Text="○ Examination configuration integrity" FontSize="13" Foreground="#94A3B8" />
-                        <TextBlock x:Name="PfCheckNetwork" Text="○ Network adapter and campus gateway reachability" FontSize="13" Foreground="#94A3B8" />
-                        <TextBlock x:Name="PfCheckAssessment" Text="○ Assessment platform connectivity" FontSize="13" Foreground="#94A3B8" />
+                        <TextBlock x:Name="PfCheckSystem" Text="○ System security and operating system policy" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
+                        <TextBlock x:Name="PfCheckConfig" Text="○ Examination configuration integrity" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
+                        <TextBlock x:Name="PfCheckNetwork" Text="○ Network adapter and campus gateway reachability" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
+                        <TextBlock x:Name="PfCheckAssessment" Text="○ Assessment platform connectivity" FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
-                        <Button x:Name="PreflightRetryButton" Content="Retry Pre-flight Checks" Click="PreflightRetry_Click" Visibility="Collapsed" />
-                        <Button x:Name="PreflightWifiButton" Click="WifiPickerOpen_Click" Visibility="Collapsed" Style="{StaticResource AccentButtonStyle}">
+                        <Button x:Name="PreflightRetryButton" Content="Retry Pre-flight Checks" Style="{StaticResource PillSecondaryButtonStyle}" Click="PreflightRetry_Click" Visibility="Collapsed" />
+                        <Button x:Name="PreflightWifiButton" Click="WifiPickerOpen_Click" Visibility="Collapsed" Style="{StaticResource PillPrimaryButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon Glyph="&#xE701;" FontSize="12" />
                                 <TextBlock Text="Select Campus Wi-Fi" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <TextBlock x:Name="PreflightErrorMessage" Foreground="#EF4444" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Center" Visibility="Collapsed" />
+                    <TextBlock x:Name="PreflightErrorMessage" Foreground="{ThemeResource DangerBrush}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Center" Visibility="Collapsed" />
                 </StackPanel>
             </Grid>
 
             <!-- SECURITY RESTRICTION MODAL OVERLAY (Active Assessment Protection) -->
-            <Grid x:Name="SecurityRestrictionOverlay" Background="#E6080C14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30">
-                <Border Background="#131B2E" BorderBrush="#EF4444" BorderThickness="1.5" CornerRadius="14" Width="680" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="32">
+            <Grid x:Name="SecurityRestrictionOverlay" Background="{ThemeResource OverlayScrimBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="30">
+                <Border Background="{ThemeResource OverlayCardSurfaceBrush}" BorderBrush="{ThemeResource DangerBrush}" BorderThickness="1.5" CornerRadius="14" Width="680" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="32">
                     <StackPanel Spacing="16">
                         <!-- Header with Warning Icon -->
                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <Border Width="36" Height="36" CornerRadius="8" Background="#381419" BorderBrush="#EF4444" BorderThickness="1">
-                                <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="#EF4444" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="36" Height="36" CornerRadius="8" Background="{ThemeResource DangerSurfaceBrush}" BorderBrush="{ThemeResource DangerBrush}" BorderThickness="1">
+                                <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="{ThemeResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="SECURITY RESTRICTION ENFORCED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="150" Foreground="#EF4444" />
-                                <TextBlock Text="Assessment Temporarily Restricted" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" />
+                                <TextBlock Text="SECURITY RESTRICTION ENFORCED" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{ThemeResource DangerBrush}" />
+                                <TextBlock Text="Assessment Temporarily Restricted" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="20" FontWeight="Medium" CharacterSpacing="-20" Foreground="{ThemeResource InkPrimaryBrush}" />
                             </StackPanel>
                         </StackPanel>
 
                         <!-- Subtitle -->
                         <TextBlock Text="Klyro detected an unauthorized remote desktop, screen sharing, or remote-control session while your assessment was active."
-                                   FontSize="13" Foreground="#94A3B8" TextWrapping="Wrap" LineHeight="19" />
+                                   FontSize="13" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" />
 
                         <!-- Detected Issue Details Card -->
-                        <Border Background="#201015" BorderBrush="#50181F" BorderThickness="1" CornerRadius="8" Padding="14,10">
+                        <Border Background="{ThemeResource DangerSurfaceBrush}" BorderBrush="{ThemeResource DangerBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Security Incident Details" FontSize="12" FontWeight="SemiBold" Foreground="#FCA5A5" />
-                                <TextBlock x:Name="RestrictionDetailsText" Text="Active remote session detected." FontSize="12" Foreground="#E2E8F0" TextWrapping="Wrap" LineHeight="16" />
-                                <TextBlock x:Name="RestrictionIncidentIdText" Text="Incident Reference: -" FontSize="11" Foreground="#64748B" Margin="0,4,0,0" />
+                                <TextBlock Text="Security Incident Details" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource DangerTextStrongBrush}" />
+                                <TextBlock x:Name="RestrictionDetailsText" Text="Active remote session detected." FontSize="12" Foreground="{ThemeResource InkPrimaryBrush}" TextWrapping="Wrap" LineHeight="16" />
+                                <TextBlock x:Name="RestrictionIncidentIdText" Text="Incident Reference: -" FontSize="11" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkMutedBrush}" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
 
                         <!-- Code Preservation Assurance -->
-                        <Border Background="#102030" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="8" Padding="14,10">
+                        <Border Background="{ThemeResource MutedBgBrush}" BorderBrush="{ThemeResource LineBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="26" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE946;" FontSize="15" Foreground="#38BDF8" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                <FontIcon Glyph="&#xE946;" FontSize="15" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                                 <TextBlock Grid.Column="1" Text="Your code editor state, unsubmitted progress, and timer state have been preserved. No examination progress was lost."
-                                           FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" LineHeight="17" />
+                                           FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" />
                             </Grid>
                         </Border>
 
@@ -1425,14 +1413,14 @@
                                     Grid.Column="0"
                                     Click="RestrictionRecheckButton_Click"
                                     Height="42"
-                                    Background="#141C2E"
-                                    BorderBrush="#334155"
+                                    Background="{ThemeResource MutedBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     HorizontalAlignment="Stretch">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                                    <FontIcon Glyph="&#xE72C;" FontSize="12" Foreground="#FFFFFF" />
-                                    <TextBlock Text="Recheck Environment" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                    <FontIcon Glyph="&#xE72C;" FontSize="12" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Recheck Environment" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" />
                                 </StackPanel>
                             </Button>
 
@@ -1440,14 +1428,14 @@
                                     Grid.Column="2"
                                     Click="RestrictionGetHelpButton_Click"
                                     Height="42"
-                                    Background="#141C2E"
-                                    BorderBrush="#334155"
+                                    Background="{ThemeResource MutedBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     HorizontalAlignment="Stretch">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                                    <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="#38BDF8" />
-                                    <TextBlock Text="Request Review" FontSize="12" FontWeight="SemiBold" Foreground="#38BDF8" />
+                                    <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Request Review" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" />
                                 </StackPanel>
                             </Button>
 
@@ -1455,14 +1443,14 @@
                                     Grid.Column="4"
                                     Click="RestrictionInvigilatorButton_Click"
                                     Height="42"
-                                    Background="#0066FF"
-                                    BorderBrush="#2563EB"
+                                    Background="{ThemeResource SecondaryBtnBgBrush}"
+                                    BorderBrush="{ThemeResource SecondaryBtnBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     HorizontalAlignment="Stretch">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                                    <FontIcon Glyph="&#xE8D7;" FontSize="13" Foreground="#FFFFFF" />
-                                    <TextBlock Text="Invigilator PIN" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                    <FontIcon Glyph="&#xE8D7;" FontSize="13" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Invigilator PIN" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -1471,8 +1459,8 @@
             </Grid>
 
             <!-- Captive Portal Recovery Modal Overlay (Kept active in background) -->
-            <Grid x:Name="RecoveryModalOverlay" Background="#D9000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Visible" Opacity="0" IsHitTestVisible="False" Canvas.ZIndex="0">
-                <Border Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="14" Width="860" Height="640" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
+            <Grid x:Name="RecoveryModalOverlay" Background="{ThemeResource OverlayScrimBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Visible" Opacity="0" IsHitTestVisible="False" Canvas.ZIndex="0">
+                <Border Background="{ThemeResource OverlayCardSurfaceBrush}" BorderBrush="{ThemeResource OverlayHairlineBorderBrush}" BorderThickness="1" CornerRadius="14" Width="860" Height="640" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1489,23 +1477,23 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE701;" FontSize="16" Foreground="#38BDF8" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="RecoveryModalTitle" Text="RECONNECT INTERNET OR LOGIN TO CAMPUS WI-FI (KLU_WIFI)" FontSize="14" FontWeight="Bold" Foreground="#E6EDF3" VerticalAlignment="Center" />
+                                    <FontIcon Glyph="&#xE701;" FontSize="16" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RecoveryModalTitle" Text="RECONNECT INTERNET OR LOGIN TO CAMPUS WI-FI (KLU_WIFI)" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock x:Name="RecoveryModalSubtitle" Text="No internet connection detected. Please sign in below to restore access. Your exam progress and code are safely preserved." FontSize="12" Foreground="#94A3B8" />
+                                <TextBlock x:Name="RecoveryModalSubtitle" Text="No internet connection detected. Please sign in below to restore access. Your exam progress and code are safely preserved." FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button Click="WifiPickerOpen_Click" FontSize="12">
+                                <Button Click="WifiPickerOpen_Click" Style="{StaticResource CompactPillButtonStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE701;" FontSize="11" Foreground="#38BDF8" />
-                                        <TextBlock Text="Switch Wi-Fi" Foreground="#E6EDF3" />
+                                        <FontIcon Glyph="&#xE701;" FontSize="11" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                        <TextBlock Text="Switch Wi-Fi" Foreground="{ThemeResource InkPrimaryBrush}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Content="Reload Portal" Click="RecoveryReload_Click" FontSize="12" />
-                                <Button x:Name="ModalKeepInBgButton" Click="RecoveryDismiss_Click" Background="#162238" BorderBrush="#253554" FontSize="12">
+                                <Button Content="Reload Portal" Style="{StaticResource CompactPillButtonStyle}" Click="RecoveryReload_Click" />
+                                <Button x:Name="ModalKeepInBgButton" Click="RecoveryDismiss_Click" Style="{StaticResource CompactPillButtonStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE80F;" FontSize="11" Foreground="#38BDF8" />
-                                        <TextBlock Text="Return to Exam (Active in BG)" Foreground="#38BDF8" FontWeight="SemiBold" />
+                                        <FontIcon Glyph="&#xE80F;" FontSize="11" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                        <TextBlock Text="Return to Exam (Active in BG)" Foreground="{ThemeResource InkPrimaryBrush}" FontWeight="Medium" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -1513,22 +1501,22 @@
 
                         <!-- Status Message -->
                         <StackPanel x:Name="RecoveryStatusPanel" Grid.Row="1" Margin="0,10" Spacing="6" Visibility="Collapsed">
-                            <ProgressBar x:Name="RecoveryProgressBar" IsIndeterminate="True" />
-                            <TextBlock x:Name="RecoveryStatusText" Text="Authenticating... verifying Internet connection" FontSize="12" Foreground="#38BDF8" HorizontalAlignment="Center" />
+                            <ProgressBar x:Name="RecoveryProgressBar" IsIndeterminate="True" Foreground="{ThemeResource PrimaryActionBrush}" />
+                            <TextBlock x:Name="RecoveryStatusText" Text="Authenticating... verifying Internet connection" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
 
                         <!-- Isolated Captive Portal WebView2 Control -->
-                        <Border Grid.Row="2" BorderBrush="#253554" BorderThickness="1" CornerRadius="8" Margin="0,8">
+                        <Border Grid.Row="2" BorderBrush="{ThemeResource LineBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="0,8">
                             <WebView2 x:Name="RecoveryWebView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Border>
 
                         <!-- Modal Footer Notice -->
                         <Grid Grid.Row="3" Margin="0,8,0,0">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                <FontIcon Glyph="&#xE946;" FontSize="12" Foreground="#10B981" />
-                                <TextBlock Text="This portal stays active in the background without closing to prevent campus Wi-Fi disconnection." FontSize="12" Foreground="#10B981" FontWeight="Medium" VerticalAlignment="Center" />
+                                <FontIcon Glyph="&#xE946;" FontSize="12" Foreground="{ThemeResource SuccessBrush}" />
+                                <TextBlock Text="This portal stays active in the background without closing to prevent campus Wi-Fi disconnection." FontSize="12" Foreground="{ThemeResource SuccessBrush}" FontWeight="Medium" VerticalAlignment="Center" />
                             </StackPanel>
-                            <Button x:Name="RecoveryRetryButton" Content="Check Connection Now" Click="RecoveryRetry_Click" HorizontalAlignment="Right" Style="{StaticResource AccentButtonStyle}" />
+                            <Button x:Name="RecoveryRetryButton" Content="Check Connection Now" Click="RecoveryRetry_Click" HorizontalAlignment="Right" Style="{StaticResource PillPrimaryButtonStyle}" />
                         </Grid>
                     </Grid>
                 </Border>
@@ -1538,8 +1526,8 @@
             <!-- WI-FI NETWORKS POPOVER (Deduplicated + Vector Signal Bars)  -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="WifiDropdownOverlay" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="45" Tapped="WifiDropdownOverlay_Tapped">
-                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
-                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                <Border Background="{ThemeResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         Width="372"
@@ -1564,7 +1552,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Wi-Fi" FontSize="15" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                            <TextBlock Text="Wi-Fi" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                             <Button x:Name="WifiRefreshButton"
                                     Grid.Column="1"
                                     Style="{StaticResource CompactPillButtonStyle}"
@@ -1572,8 +1560,8 @@
                                     ToolTipService.ToolTip="Scan for nearby networks"
                                     AutomationProperties.Name="Scan Wi-Fi networks">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE72C;" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
-                                    <TextBlock Text="Scan" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" VerticalAlignment="Center" />
+                                    <FontIcon Glyph="&#xE72C;" FontSize="11" Foreground="{ThemeResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Scan" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -1581,8 +1569,8 @@
                         <!-- Active Connected Network Card -->
                         <Border x:Name="WifiCurrentConnectedCard"
                                 Grid.Row="1"
-                                Background="{StaticResource OverlayElevatedSurfaceBrush}"
-                                BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                Background="{ThemeResource OverlayElevatedSurfaceBrush}"
+                                BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="12"
                                 Padding="12,11"
@@ -1602,31 +1590,31 @@
                                                 IsTabStop="False">
                                     <Viewbox Width="18" Height="18">
                                         <Canvas Width="24" Height="24">
-                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3.37,9.87 A12.2,12.2 0 0 1 20.63,9.87" />
-                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6.06,12.56 A8.4,8.4 0 0 1 17.94,12.56" />
-                                            <Path Stroke="#10B981" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M8.75,15.25 A4.6,4.6 0 0 1 15.25,15.25" />
-                                            <Ellipse Canvas.Left="10.6" Canvas.Top="17.1" Width="2.8" Height="2.8" Fill="#10B981" />
+                                            <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3.37,9.87 A12.2,12.2 0 0 1 20.63,9.87" />
+                                            <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6.06,12.56 A8.4,8.4 0 0 1 17.94,12.56" />
+                                            <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M8.75,15.25 A4.6,4.6 0 0 1 15.25,15.25" />
+                                            <Ellipse Canvas.Left="10.6" Canvas.Top="17.1" Width="2.8" Height="2.8" Fill="{ThemeResource SuccessBrush}" />
                                         </Canvas>
                                     </Viewbox>
                                 </ContentControl>
 
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="0,0,8,0">
-                                    <TextBlock x:Name="WifiCurrentSsidText" Text="Connected Wi-Fi" FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock x:Name="WifiCurrentSignalText" Text="Connected • --%" FontSize="11.5" Foreground="#94A3B8" />
+                                    <TextBlock x:Name="WifiCurrentSsidText" Text="Connected Wi-Fi" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="WifiCurrentSignalText" Text="Connected • --%" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkSecondaryBrush}" />
                                 </StackPanel>
 
                                 <!-- Concise Latency Status Pill -->
                                 <Border x:Name="WifiCurrentPingChip"
                                         Grid.Column="2"
-                                        Background="#062E16"
-                                        BorderBrush="#14532D"
+                                        Background="{ThemeResource SuccessSurfaceBrush}"
+                                        BorderBrush="{ThemeResource SuccessBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="12"
                                         Padding="9,4"
                                         VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                        <Ellipse x:Name="WifiCurrentPingDot" Width="6" Height="6" Fill="#10B981" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="WifiCurrentPingText" Text="-- ms" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center" />
+                                        <Ellipse x:Name="WifiCurrentPingDot" Width="6" Height="6" Fill="{ThemeResource SuccessBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="WifiCurrentPingText" Text="-- ms" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SuccessBrush}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -1635,16 +1623,16 @@
                         <!-- Connecting Status Banner -->
                         <Border x:Name="WifiConnectingBanner"
                                 Grid.Row="2"
-                                Background="{StaticResource OverlayElevatedSurfaceBrush}"
-                                BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                Background="{ThemeResource OverlayElevatedSurfaceBrush}"
+                                BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10"
                                 Padding="12,8"
                                 Margin="0,0,0,10"
                                 Visibility="Collapsed">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ProgressRing Width="16" Height="16" IsActive="True" Foreground="#38BDF8" />
-                                <TextBlock x:Name="WifiConnectingText" Text="Connecting..." FontSize="12" Foreground="#E2E8F0" />
+                                <ProgressRing Width="16" Height="16" IsActive="True" Foreground="{ThemeResource PrimaryActionBrush}" />
+                                <TextBlock x:Name="WifiConnectingText" Text="Connecting..." FontSize="12" Foreground="{ThemeResource InkPrimaryBrush}" />
                             </StackPanel>
                         </Border>
 
@@ -1655,7 +1643,7 @@
                                            Text="Available networks"
                                            FontSize="11.5"
                                            FontWeight="Medium"
-                                           Foreground="#64748B"
+                                           Foreground="{ThemeResource InkMutedBrush}"
                                            Margin="2,0,0,0"
                                            Visibility="Collapsed" />
                                 <StackPanel x:Name="WifiNetworksListPanel" Spacing="8">
@@ -1666,12 +1654,12 @@
 
                         <!-- Inline Password Prompt -->
                         <StackPanel x:Name="WifiPasswordCard" Grid.Row="4" Margin="0,12,0,0" Spacing="10" Visibility="Collapsed">
-                            <TextBlock x:Name="WifiPasswordPromptText" Text="Enter network password" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                            <TextBlock x:Name="WifiPasswordPromptText" Text="Enter network password" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" />
                             <Border x:Name="WifiPasswordBorder"
                                     Height="40"
                                     CornerRadius="20"
-                                    Background="{StaticResource OverlayInputSurfaceBrush}"
-                                    BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                    Background="{ThemeResource OverlayInputSurfaceBrush}"
+                                    BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                                     BorderThickness="1.5"
                                     Padding="16,0,5,0"
                                     Tapped="WifiPasswordBorder_Tapped">
@@ -1686,18 +1674,19 @@
                             </Border>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                                 <Button Content="Cancel"
-                                        Style="{StaticResource CompactPillButtonStyle}"
+                                        Style="{StaticResource PillSecondaryButtonStyle}"
                                         Click="WifiPasswordCancel_Click"
                                         Height="32"
-                                        CornerRadius="16" />
+                                        CornerRadius="16"
+                                        Padding="14,0"
+                                        FontSize="12" />
                                 <Button Content="Connect"
-                                        Style="{StaticResource CompactPillButtonStyle}"
+                                        Style="{StaticResource PillPrimaryButtonStyle}"
                                         Click="WifiPasswordSubmit_Click"
                                         Height="32"
                                         CornerRadius="16"
-                                        Background="#0066FF"
-                                        BorderBrush="#2563EB"
-                                        Foreground="#FFFFFF" />
+                                        Padding="14,0"
+                                        FontSize="12" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -1708,8 +1697,8 @@
             <!-- PROFILE CARD POPOVER (Aligned Menu Rows + Minimal Labels)   -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="ProfileDropdownOverlay" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed" Canvas.ZIndex="46" Tapped="ProfileDropdownOverlay_Tapped">
-                <Border Background="{StaticResource OverlayCardSurfaceBrush}"
-                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                <Border Background="{ThemeResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         Width="276"
@@ -1722,25 +1711,77 @@
                         <!-- Candidate Identity Row -->
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="4,4,4,6">
                             <Grid Width="40" Height="40" VerticalAlignment="Center">
-                                <Ellipse x:Name="DropdownInitialsCircle" Width="40" Height="40" Fill="#162033" Stroke="#253554" StrokeThickness="1.5" />
-                                <TextBlock x:Name="DropdownInitialsText" Text="GU" FontSize="13.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <Ellipse x:Name="DropdownPhotoCircle" Width="40" Height="40" Visibility="Collapsed">
+                                <Ellipse x:Name="DropdownInitialsCircle" Width="40" Height="40" Fill="{ThemeResource PrimaryActionBrush}" Stroke="{ThemeResource LineBorderBrush}" StrokeThickness="1.5" />
+                                <TextBlock x:Name="DropdownInitialsText" Text="GU" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource OnPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse x:Name="DropdownPhotoCircle" Width="40" Height="40" Stroke="{ThemeResource LineBorderBrush}" StrokeThickness="1.5" Visibility="Collapsed">
                                     <Ellipse.Fill>
                                         <ImageBrush x:Name="DropdownPhotoBrush" Stretch="UniformToFill" />
                                     </Ellipse.Fill>
-                                    <Ellipse.Stroke>
-                                        <SolidColorBrush Color="#253554" />
-                                    </Ellipse.Stroke>
-                                    <Ellipse.StrokeThickness>1.5</Ellipse.StrokeThickness>
                                 </Ellipse>
                             </Grid>
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" MaxWidth="188" />
-                                <TextBlock x:Name="DropdownEmail" Text="email@example.com" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" MaxWidth="188" />
+                                <TextBlock x:Name="DropdownDisplayName" Text="Candidate" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="188" />
+                                <TextBlock x:Name="DropdownEmail" Text="email@example.com" FontSize="12" Foreground="{ThemeResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="188" />
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1E293B" />
+                        <Border Height="1" Background="{ThemeResource LineBorderBrush}" />
+
+                        <!-- Appearance Theme Selector (System Default | Light | Dark) -->
+                        <Grid Padding="4,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Theme"
+                                       FontSize="12"
+                                       FontWeight="Medium"
+                                       Foreground="{ThemeResource InkSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
+                                    HorizontalAlignment="Right"
+                                    Background="{ThemeResource MutedBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="16"
+                                    Padding="3">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="ProfileThemeSystemButton"
+                                            Style="{StaticResource ThemeSegmentButtonStyle}"
+                                            Tag="System"
+                                            Content="System"
+                                            Height="24"
+                                            CornerRadius="12"
+                                            Padding="10,0"
+                                            FontSize="11.5"
+                                            Click="ProfileThemeSegment_Click"
+                                            AutomationProperties.Name="Use system theme" />
+                                    <Button x:Name="ProfileThemeLightButton"
+                                            Style="{StaticResource ThemeSegmentButtonStyle}"
+                                            Tag="Light"
+                                            Content="Light"
+                                            Height="24"
+                                            CornerRadius="12"
+                                            Padding="10,0"
+                                            FontSize="11.5"
+                                            Click="ProfileThemeSegment_Click"
+                                            AutomationProperties.Name="Use light theme" />
+                                    <Button x:Name="ProfileThemeDarkButton"
+                                            Style="{StaticResource ThemeSegmentButtonStyle}"
+                                            Tag="Dark"
+                                            Content="Dark"
+                                            Height="24"
+                                            CornerRadius="12"
+                                            Padding="10,0"
+                                            FontSize="11.5"
+                                            Click="ProfileThemeSegment_Click"
+                                            AutomationProperties.Name="Use dark theme" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource LineBorderBrush}" />
 
                         <!-- Left-Aligned Action Rows -->
                         <StackPanel Spacing="4">
@@ -1755,11 +1796,11 @@
                                     </Grid.ColumnDefinitions>
                                     <Viewbox Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <Canvas Width="24" Height="24">
-                                            <Path Stroke="#94A3B8" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                            <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                                   Data="M9,20 H5.5 C4.4,20 3.5,19.1 3.5,18 V6 C3.5,4.9 4.4,4 5.5,4 H9 M15.5,16.5 L20,12 L15.5,7.5 M20,12 H9" />
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Grid.Column="1" Text="Sign out" FontSize="13" FontWeight="Medium" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Sign out" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkPrimaryBrush}" VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
 
@@ -1775,13 +1816,13 @@
                                     </Grid.ColumnDefinitions>
                                     <Viewbox Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <Canvas Width="24" Height="24">
-                                            <Path Stroke="#EF4444" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                            <Path Stroke="{ThemeResource DangerBrush}" StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   Data="M16.82,6.75 A7.5,7.5 0 1 1 7.18,6.75 M12,3.5 V11.5" />
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Grid.Column="1" Text="Exit assessment" FontSize="13" FontWeight="SemiBold" Foreground="#EF4444" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Background="#251318" BorderBrush="#5C1D24" BorderThickness="1" CornerRadius="10" Padding="7,2" VerticalAlignment="Center">
-                                        <TextBlock Text="PIN" FontSize="10" FontWeight="SemiBold" Foreground="#FCA5A5" />
+                                    <TextBlock Grid.Column="1" Text="Exit assessment" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource DangerBrush}" VerticalAlignment="Center" />
+                                    <Border Grid.Column="2" Background="{ThemeResource DangerSurfaceBrush}" BorderBrush="{ThemeResource DangerBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="7,2" VerticalAlignment="Center">
+                                        <TextBlock Text="PIN" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource DangerTextStrongBrush}" />
                                     </Border>
                                 </Grid>
                             </Button>
@@ -1794,7 +1835,7 @@
             <!-- INVIGILATOR AUTHORIZATION PIN MODAL (Minimal Pill Style)    -->
             <!-- ═══════════════════════════════════════════════════════════ -->
             <Grid x:Name="PinModalOverlay"
-                  Background="#D9050810"
+                  Background="{ThemeResource OverlayScrimBrush}"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
                   Visibility="Collapsed"
@@ -1802,8 +1843,8 @@
                   Tapped="PinModalOverlay_Tapped"
                   KeyDown="PinModalOverlay_KeyDown">
                 <Border Width="400"
-                        Background="{StaticResource OverlayCardSurfaceBrush}"
-                        BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                        Background="{ThemeResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         Padding="28"
@@ -1821,23 +1862,23 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                 <Border Width="44" Height="44"
                                         CornerRadius="22"
-                                        Background="{StaticResource OverlayElevatedSurfaceBrush}"
-                                        BorderBrush="#253554"
+                                        Background="{ThemeResource OverlayElevatedSurfaceBrush}"
+                                        BorderBrush="{ThemeResource LineBorderBrush}"
                                         BorderThickness="1"
                                         VerticalAlignment="Center">
                                     <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Canvas Width="24" Height="24">
-                                            <Path Fill="#1A38BDF8" Stroke="#38BDF8" StrokeThickness="1.75" StrokeLineJoin="Round"
+                                            <Path Fill="{ThemeResource MutedHoverBrush}" Stroke="{ThemeResource InkPrimaryBrush}" StrokeThickness="1.75" StrokeLineJoin="Round"
                                                   Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
-                                            <Ellipse Canvas.Left="9.6" Canvas.Top="7.0" Width="4.8" Height="4.8" Stroke="#93C5FD" StrokeThickness="1.65" />
-                                            <Path Stroke="#93C5FD" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                            <Ellipse Canvas.Left="9.6" Canvas.Top="7.0" Width="4.8" Height="4.8" Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.65" />
+                                            <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                                   Data="M12,11.8 V16.8 M12,14.6 H14.2 M12,16.5 H13.8" />
                                         </Canvas>
                                     </Viewbox>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="Invigilator Authorization" FontSize="16.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
-                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="12.5" Foreground="#94A3B8" />
+                                    <TextBlock Text="Invigilator Authorization" FontFamily="{StaticResource KlyroDisplayFontFamily}" FontSize="16.5" FontWeight="SemiBold" CharacterSpacing="-15" Foreground="{ThemeResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Enter proctor PIN to exit" FontSize="12.5" Foreground="{ThemeResource InkSecondaryBrush}" />
                                 </StackPanel>
                             </StackPanel>
 
@@ -1850,7 +1891,7 @@
                                     Width="30" Height="30"
                                     CornerRadius="15"
                                     VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="#94A3B8" />
+                                <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource InkSecondaryBrush}" />
                             </Button>
                         </Grid>
 
@@ -1859,8 +1900,8 @@
                             <Border x:Name="PinInputBorder"
                                     Height="44"
                                     CornerRadius="22"
-                                    Background="{StaticResource OverlayInputSurfaceBrush}"
-                                    BorderBrush="{StaticResource OverlayHairlineBorderBrush}"
+                                    Background="{ThemeResource OverlayInputSurfaceBrush}"
+                                    BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                                     BorderThickness="1.5"
                                     Padding="20,0,6,0"
                                     Tapped="PinInputBorder_Tapped">
@@ -1883,11 +1924,11 @@
                                         Spacing="6"
                                         Visibility="Collapsed"
                                         Margin="20,0,0,0">
-                                <Ellipse Width="6" Height="6" Fill="#EF4444" VerticalAlignment="Center" />
+                                <Ellipse Width="6" Height="6" Fill="{ThemeResource DangerBrush}" VerticalAlignment="Center" />
                                 <TextBlock x:Name="PinErrorMessage"
                                            Text="Incorrect PIN. Try again."
                                            FontSize="12"
-                                           Foreground="#EF4444"
+                                           Foreground="{ThemeResource DangerBrush}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
@@ -1921,7 +1962,7 @@
                                                   Data="M16.82,6.75 A7.5,7.5 0 1 1 7.18,6.75 M12,3.5 V11.5" />
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="Exit" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                    <TextBlock Text="Exit" FontSize="13.5" FontWeight="Medium" Foreground="#FFFFFF" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -1931,7 +1972,7 @@
 
             <!-- Allowlisted In-App OAuth Popup Overlay (Preserves window.opener for Google SSO on CodeChef/Forms) -->
             <Grid x:Name="OAuthPopupOverlay"
-                  Background="#CC050810"
+                  Background="{ThemeResource OverlayScrimBrush}"
                   Visibility="Collapsed"
                   Canvas.ZIndex="60"
                   Tapped="OAuthPopupBackdrop_Tapped">
@@ -1939,8 +1980,8 @@
                         Height="660"
                         MaxWidth="640"
                         MaxHeight="740"
-                        Background="#0F172A"
-                        BorderBrush="#253554"
+                        Background="{ThemeResource OverlayCardSurfaceBrush}"
+                        BorderBrush="{ThemeResource OverlayHairlineBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
                         HorizontalAlignment="Center"
@@ -1953,8 +1994,8 @@
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0"
-                                Background="#111827"
-                                BorderBrush="#1E293B"
+                                Background="{ThemeResource MutedBgBrush}"
+                                BorderBrush="{ThemeResource LineBorderBrush}"
                                 BorderThickness="0,0,0,1"
                                 CornerRadius="16,16,0,0"
                                 Padding="16,0">
@@ -1962,21 +2003,21 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Left">
                                     <Viewbox Width="14" Height="14" VerticalAlignment="Center">
                                         <Canvas Width="24" Height="24">
-                                            <Path Stroke="#10B981" StrokeThickness="2.0" StrokeLineJoin="Round"
+                                            <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="2.0" StrokeLineJoin="Round"
                                                   Data="M6,11 H18 C19.1,11 20,11.9 20,13 V19 C20,20.1 19.1,21 18,21 H6 C4.9,21 4,20.1 4,19 V13 C4,11.9 4.9,11 6,11 Z" />
-                                            <Path Stroke="#10B981" StrokeThickness="2.0" StrokeStartLineCap="Round"
+                                            <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="2.0" StrokeStartLineCap="Round"
                                                   Data="M8,11 V7.5 C8,5.0 9.8,3 12,3 C14.2,3 16,5.0 16,7.5 V11" />
                                         </Canvas>
                                     </Viewbox>
                                     <TextBlock Text="Google Sign-In"
                                                FontSize="13.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#F8FAFC"
+                                               Foreground="{ThemeResource InkPrimaryBrush}"
                                                VerticalAlignment="Center" />
                                     <TextBlock x:Name="OAuthPopupHostText"
                                                Text="accounts.google.com"
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{ThemeResource InkMutedBrush}"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
 
@@ -1985,8 +2026,9 @@
                                         VerticalAlignment="Center"
                                         Background="Transparent"
                                         BorderThickness="0"
-                                        Foreground="#94A3B8"
+                                        Foreground="{ThemeResource InkSecondaryBrush}"
                                         FontSize="12.5"
+                                        FontWeight="Medium"
                                         Padding="10,4"
                                         Click="CloseOAuthPopup_Click" />
                             </Grid>
@@ -1998,9 +2040,9 @@
             </Grid>
 
             <!-- Developer Network Simulator Drawer (Debug / Dev only) -->
-            <Border x:Name="SimulatorDrawer" Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="8" Width="260" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Padding="12" Visibility="Collapsed" Canvas.ZIndex="40">
+            <Border x:Name="SimulatorDrawer" Background="{ThemeResource OverlayCardSurfaceBrush}" BorderBrush="{ThemeResource OverlayHairlineBorderBrush}" BorderThickness="1" CornerRadius="8" Width="260" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Padding="12" Visibility="Collapsed" Canvas.ZIndex="40">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="Network Simulator (Dev)" FontWeight="Bold" FontSize="13" Foreground="#E6EDF3" />
+                    <TextBlock Text="Network Simulator (Dev)" FontWeight="SemiBold" FontSize="13" Foreground="{ThemeResource InkPrimaryBrush}" />
                     <Button Content="Simulate Normal" Click="SimNormal_Click" HorizontalAlignment="Stretch" />
                     <Button Content="Simulate Portal Required" Click="SimPortalReq_Click" HorizontalAlignment="Stretch" />
                     <Button Content="Simulate Degraded" Click="SimDegraded_Click" HorizontalAlignment="Stretch" />

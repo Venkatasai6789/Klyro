@@ -57,6 +57,7 @@ public sealed partial class MainWindow : Window
     {
         CurrentInstance = this;
         InitializeComponent();
+        KlyroThemeManager.AttachWindow(this, WindowRootGrid);
         Title = Program.WindowTitle;
 
         // Install global low-level keyboard hook immediately on application boot
