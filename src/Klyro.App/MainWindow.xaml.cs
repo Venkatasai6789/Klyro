@@ -41,12 +41,6 @@ public sealed partial class MainWindow : Window
 
     public KeyboardHookManager KeyboardHook => _keyboardHook;
 
-    /// <summary>
-    /// Temporarily permits window deactivation while LaunchPage is awaiting an external-browser
-    /// Google OAuth 2.0 callback. Ignored whenever MainPage (exam mode) is active.
-    /// </summary>
-    public bool AllowExternalAuthDeactivation { get; set; }
-
     public void ReleaseSecurityLocksForExit()
     {
         if (System.Threading.Interlocked.Exchange(ref _locksReleased, 1) == 1)
@@ -270,7 +264,6 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                AllowExternalAuthDeactivation = false;
                 RootFrame.Navigate(typeof(MainPage));
                 _isFullScreenConfigured = false;
                 ConfigureFullScreenExamMode();
@@ -290,7 +283,6 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                AllowExternalAuthDeactivation = false;
                 _isFullScreenConfigured = false;
                 try
                 {
@@ -340,12 +332,6 @@ public sealed partial class MainWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            // Permit external browser focus exclusively during LaunchPage OAuth sign-in
-            if (AllowExternalAuthDeactivation && RootFrame.Content is LaunchPage)
-            {
-                return;
-            }
-
             // Security lockdown: prevent backgrounding or minimizing caused by gestures or external prompts
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
             {

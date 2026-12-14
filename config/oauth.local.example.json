@@ -1,7 +1,0 @@
-{
-  "authentication": {
-    "googleClientId": "",
-    "googleClientSecret": "",
-    "scopes": "openid email profile"
-  }
-}

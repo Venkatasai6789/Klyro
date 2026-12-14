@@ -1234,60 +1234,6 @@
                                 </StackPanel>
                             </Button>
 
-                            <!-- External Browser OAuth Waiting Card (Dynamic, Collapsed by Default) -->
-                            <Border x:Name="GoogleAuthWaitingCard"
-                                    Background="{StaticResource CardSurfaceBrush}"
-                                    BorderBrush="{StaticResource HairlineBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="16"
-                                    Padding="18"
-                                    Margin="0,18,0,0"
-                                    Visibility="Collapsed">
-                                <StackPanel Spacing="12">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <ProgressRing x:Name="GoogleAuthWaitingSpinner" Width="17" Height="17" Foreground="#38BDF8" IsActive="False" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="GoogleAuthWaitingTitle"
-                                                   Text="Continue in your browser"
-                                                   FontSize="14"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="GoogleAuthWaitingStatusText"
-                                               Text="Waiting for Google account selection..."
-                                               FontSize="12"
-                                               Foreground="#38BDF8" />
-                                    <TextBlock x:Name="GoogleAuthWaitingDescText"
-                                               Text="Choose your Google account in your browser. Klyro will continue automatically once sign-in finishes."
-                                               FontSize="12.5"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               TextWrapping="Wrap"
-                                               LineHeight="18" />
-                                    <Grid Margin="0,4,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="10" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0"
-                                                Content="Cancel"
-                                                Style="{StaticResource LaunchPillSecondaryButtonStyle}"
-                                                Height="38"
-                                                CornerRadius="19"
-                                                FontSize="13"
-                                                Click="CancelGoogleExternalAuth_Click" />
-                                        <Button x:Name="ReopenGoogleAuthButton"
-                                                Grid.Column="2"
-                                                Content="Re-open Browser"
-                                                Style="{StaticResource LaunchPillPrimaryButtonStyle}"
-                                                Height="38"
-                                                CornerRadius="19"
-                                                FontSize="13"
-                                                Click="ReopenGoogleExternalAuth_Click" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
                             <!-- Google Auth Error Card (Dynamic, Collapsed by Default) -->
                             <Border x:Name="GoogleAuthErrorCard"
                                     Background="#1F1014"
@@ -1468,30 +1414,6 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Web Assessment Session Sync Status Strip -->
-                            <Border x:Name="WebSessionStatusBanner"
-                                    Background="#0F172A"
-                                    BorderBrush="{StaticResource HairlineBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Padding="14,10"
-                                    Margin="0,12,0,0">
-                                <Grid ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse x:Name="WebSessionStatusDot" Grid.Column="0" Width="8" Height="8" Fill="#38BDF8" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="WebSessionStatusText"
-                                               Grid.Column="1"
-                                               Text="One-time step: link inside Klyro so CodeChef &amp; Google Forms sign in automatically."
-                                               FontSize="12"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               TextWrapping="Wrap"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
-
                             <!-- Pure Centered Pill Continue CTA -->
                             <Button x:Name="ContinueButton"
                                     Style="{StaticResource LaunchPillPrimaryButtonStyle}"
@@ -1507,17 +1429,12 @@
                                            HorizontalAlignment="Center" />
                             </Button>
 
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="14" Margin="0,12,0,0">
-                                <Button x:Name="SkipWebSessionButton"
-                                        Style="{StaticResource LaunchPillGhostButtonStyle}"
-                                        Content="Skip for now"
-                                        Visibility="Collapsed"
-                                        Click="SkipWebSession_Click" />
-                                <Button x:Name="UseDifferentAccountButton"
-                                        Style="{StaticResource LaunchPillGhostButtonStyle}"
-                                        Content="Use a different account"
-                                        Click="UseDifferentAccount_Click" />
-                            </StackPanel>
+                            <Button x:Name="UseDifferentAccountButton"
+                                    Style="{StaticResource LaunchPillGhostButtonStyle}"
+                                    Content="Use a different account"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,12,0,0"
+                                    Click="UseDifferentAccount_Click" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
@@ -1638,41 +1555,6 @@
                                             <TextBlock Text="Switch" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                </Grid>
-                            </Border>
-
-                            <!-- Compact Web SSO Sync Status Bar on Screen 5 -->
-                            <Border x:Name="PreflightWebSessionBar"
-                                    Background="#0F172A"
-                                    BorderBrush="{StaticResource HairlineBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Padding="14,9"
-                                    Margin="0,10,0,0"
-                                    Visibility="Collapsed">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Ellipse x:Name="PreflightWebSessionDot" Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="PreflightWebSessionText"
-                                                   Text="Web SSO ready for CodeChef &amp; Google Forms"
-                                                   FontSize="12"
-                                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <Button x:Name="PreflightSyncWebSessionButton"
-                                            Grid.Column="1"
-                                            Style="{StaticResource LaunchPillAccentChipButtonStyle}"
-                                            Content="Sync now"
-                                            Height="28"
-                                            Padding="12,0"
-                                            FontSize="11.5"
-                                            Visibility="Collapsed"
-                                            Click="PreflightSyncWebSession_Click" />
                                 </Grid>
                             </Border>
 
@@ -2590,9 +2472,9 @@
         </Grid>
 
         <!-- ═══════════════════════════════════════════════════════════════ -->
-        <!-- ONE-TIME GOOGLE WEB SESSION SYNC OVERLAY (FOR EXAMWEBVIEW SSO) -->
+        <!-- IN-APP PERSISTENT GOOGLE AUTHENTICATION OVERLAY                 -->
         <!-- ═══════════════════════════════════════════════════════════════ -->
-        <Grid x:Name="WebSessionOverlay"
+        <Grid x:Name="GoogleAuthOverlay"
               Grid.Column="0"
               Grid.ColumnSpan="2"
               Background="{StaticResource CanvasBgBrush}"
@@ -2619,13 +2501,14 @@
                                       Data="M8,11 V7.5 C8,5.0 9.8,3 12,3 C14.2,3 16,5.0 16,7.5 V11" />
                             </Canvas>
                         </Viewbox>
-                        <TextBlock Text="Connect Google Web Session"
+                        <TextBlock x:Name="GoogleAuthHeaderTitle"
+                                   Text="Sign in with Google"
                                    FontSize="14"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
-                        <TextBlock x:Name="WebSessionOverlaySubtitle"
-                                   Text="Sign in once so CodeChef &amp; Google Forms auto-connect"
+                        <TextBlock x:Name="GoogleAuthHeaderSubtitle"
+                                   Text="accounts.google.com"
                                    FontSize="12.5"
                                    Foreground="{StaticResource TextMutedBrush}"
                                    VerticalAlignment="Center" />
@@ -2635,23 +2518,98 @@
                             Content="Cancel"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
-                            Click="CloseWebSessionOverlay_Click" />
+                            Click="CloseGoogleAuth_Click" />
                 </Grid>
             </Border>
 
             <Grid Grid.Row="1">
-                <WebView2 x:Name="WebSessionWebView" />
+                <WebView2 x:Name="GoogleAuthWebView" />
 
-                <Grid x:Name="WebSessionLoadingOverlay"
+                <Grid x:Name="GoogleWebViewLoading"
                       Background="{StaticResource CanvasBgBrush}"
                       Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
                         <ProgressRing Width="34" Height="34" Foreground="#38BDF8" IsActive="True" />
-                        <TextBlock Text="Opening Google web session..."
+                        <TextBlock Text="Connecting securely..."
                                    FontSize="13.5"
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center" />
                     </StackPanel>
+                </Grid>
+
+                <Grid x:Name="GoogleAuthFallbackOverlay"
+                      Background="{StaticResource CanvasBgBrush}"
+                      Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Padding="24">
+                            <Border x:Name="GoogleAuthFallbackCard"
+                                    MaxWidth="420"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Background="{StaticResource CardSurfaceBrush}"
+                                    BorderBrush="{StaticResource HairlineBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="18"
+                                    Padding="30">
+                                <StackPanel Spacing="18">
+                                    <Border Width="58" Height="58"
+                                            CornerRadius="15"
+                                            Background="{StaticResource ElevatedSurfaceBrush}"
+                                            BorderBrush="#253554"
+                                            BorderThickness="1"
+                                            HorizontalAlignment="Center">
+                                        <Image Source="ms-appx:///Assets/Network_Check.png"
+                                               Width="36" Height="36"
+                                               Stretch="Uniform"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    </Border>
+
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="GoogleAuthFallbackTitleText"
+                                                   Text="Campus Wi-Fi Portal Required"
+                                                   FontSize="20"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="GoogleAuthFallbackMessageText"
+                                                   Text="Unable to reach Google sign-in. Sign in to the campus Wi-Fi portal first or continue with an invigilator PIN."
+                                                   FontSize="13.5"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="20" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="10" Margin="0,4,0,0">
+                                        <Button Content="Try Again"
+                                                Style="{StaticResource LaunchPillPrimaryButtonStyle}"
+                                                Height="44"
+                                                CornerRadius="22"
+                                                Click="GoogleAuthFallbackRetry_Click" />
+                                        <Button Content="Open Campus Wi-Fi Portal"
+                                                Style="{StaticResource LaunchPillSecondaryButtonStyle}"
+                                                Height="44"
+                                                CornerRadius="22"
+                                                Click="OpenCampusPortalFromCard_Click" />
+                                    </StackPanel>
+
+                                    <Border Height="1" Background="{StaticResource HairlineBorderBrush}" />
+
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                                        <Button Content="Invigilator Offline Bypass"
+                                                Style="{StaticResource LaunchPillGhostButtonStyle}"
+                                                Foreground="#38BDF8"
+                                                Click="OpenInvigilatorBypass_Click" />
+                                        <Button Content="Return to Setup"
+                                                Style="{StaticResource LaunchPillGhostButtonStyle}"
+                                                Click="CloseGoogleAuth_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </ScrollViewer>
                 </Grid>
             </Grid>
         </Grid>

@@ -1,0 +1,201 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   KLYRO BROWSER DESIGN SYSTEM — CANONICAL CSS TOKENS (v1.2.0)
+   Derived exclusively from Klyro Browser (src/Klyro.App: LaunchPage & MainPage)
+   Three-Layer Architecture: Primitive -> Semantic -> Component
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+:root,
+[data-surface="browser"] {
+  /* ---------------------------------------------------------------------------
+     LAYER 1: PRIMITIVE COLOR SCALES (COMPLETE 50..990 BROWSER TONAL RAMPS)
+     --------------------------------------------------------------------------- */
+
+  /* 1.1 Midnight Navy-Slate (Primary Browser Neutral Architecture) */
+  --klyro-midnight-50:  #F8FAFC;
+  --klyro-midnight-100: #F1F5F9;
+  --klyro-midnight-200: #E2E8F0;
+  --klyro-midnight-300: #CBD5E1;
+  --klyro-midnight-400: #94A3B8;
+  --klyro-midnight-500: #64748B;
+  --klyro-midnight-600: #475569;
+  --klyro-midnight-700: #334155;
+  --klyro-midnight-750: #2B3F66;
+  --klyro-midnight-800: #253554;
+  --klyro-midnight-825: #202C42;
+  --klyro-midnight-850: #1E293B;
+  --klyro-midnight-860: #192336;
+  --klyro-midnight-875: #162033;
+  --klyro-midnight-890: #131C2E;
+  --klyro-midnight-900: #111827;
+  --klyro-midnight-915: #0E1525;
+  --klyro-midnight-925: #0D1422;
+  --klyro-midnight-950: #0B0F17;
+  --klyro-midnight-975: #070A11;
+  --klyro-midnight-990: #050810;
+
+  /* 1.2 Royal Cobalt (Primary Action Ramp) */
+  --klyro-cobalt-50:  #EFF6FF;
+  --klyro-cobalt-100: #DBEAFE;
+  --klyro-cobalt-200: #BFDBFE;
+  --klyro-cobalt-300: #93C5FD;
+  --klyro-cobalt-400: #3B82F6;
+  --klyro-cobalt-500: #1A75FF;
+  --klyro-cobalt-600: #0066FF;
+  --klyro-cobalt-700: #0052CC;
+  --klyro-cobalt-750: #2563EB;
+  --klyro-cobalt-800: #1D4ED8;
+  --klyro-cobalt-850: #152036;
+  --klyro-cobalt-900: #1E3A5F;
+  --klyro-cobalt-950: #0F1F3A;
+
+  /* 1.3 Electric Sky / Cyan (Wordmark Highlight, Focus, Diagnostic & Captive Portal) */
+  --klyro-cyan-50:  #F0F9FF;
+  --klyro-cyan-100: #E0F2FE;
+  --klyro-cyan-200: #BAE6FD;
+  --klyro-cyan-250: #7DD3FC;
+  --klyro-cyan-300: #5DCBFA;
+  --klyro-cyan-400: #38BDF8;
+  --klyro-cyan-500: #1075FE;
+  --klyro-cyan-600: #0284C7;
+  --klyro-cyan-700: #0369A1;
+  --klyro-cyan-800: #075985;
+  --klyro-cyan-900: #0C1F38;
+  --klyro-cyan-950: #0C1A2B;
+
+  /* 1.4 Ready Emerald (Passed Diagnostics, Verified Google, Optimal Ping, Online Tab Sweep) */
+  --klyro-emerald-50:  #ECFDF5;
+  --klyro-emerald-100: #D1FAE5;
+  --klyro-emerald-200: #A7F3D0;
+  --klyro-emerald-250: #86EFAC;
+  --klyro-emerald-300: #6EE7B7;
+  --klyro-emerald-400: #34D399;
+  --klyro-emerald-500: #10B981;
+  --klyro-emerald-600: #059669;
+  --klyro-emerald-700: #047857;
+  --klyro-emerald-800: #065F46;
+  --klyro-emerald-850: #14532D;
+  --klyro-emerald-900: #064E3B;
+  --klyro-emerald-925: #0A2E1A;
+  --klyro-emerald-940: #0A1819;
+  --klyro-emerald-950: #062E16;
+
+  /* 1.5 Amber & Orange Latency (80-249ms / >=250ms Ping & CodeChef Identity) */
+  --klyro-amber-50:  #FFFBEB;
+  --klyro-amber-100: #FEF3C7;
+  --klyro-amber-200: #FDE68A;
+  --klyro-amber-300: #FCD34D;
+  --klyro-amber-400: #FB923C;
+  --klyro-amber-500: #F59E0B;
+  --klyro-amber-600: #D97706;
+  --klyro-amber-700: #B45309;
+  --klyro-amber-800: #EA580C;
+  --klyro-amber-850: #52370D;
+  --klyro-amber-900: #42300A;
+  --klyro-amber-925: #261A08;
+  --klyro-amber-950: #1A1504;
+
+  /* 1.6 Crimson Coral (Blocked Access, Offline Wi-Fi, Security Restriction, Danger CTA) */
+  --klyro-crimson-50:  #FEF2F2;
+  --klyro-crimson-100: #FEE2E2;
+  --klyro-crimson-200: #FECACA;
+  --klyro-crimson-300: #FCA5A5;
+  --klyro-crimson-400: #F87171;
+  --klyro-crimson-500: #EF4444;
+  --klyro-crimson-600: #DC2626;
+  --klyro-crimson-700: #B91C1C;
+  --klyro-crimson-800: #7F1D1D;
+  --klyro-crimson-850: #5C1D24;
+  --klyro-crimson-900: #381419;
+  --klyro-crimson-925: #251318;
+  --klyro-crimson-940: #1E1115;
+  --klyro-crimson-950: #1F1014;
+
+  /* 1.7 Partner & Portal Identity Colors */
+  --klyro-google-blue:   #4285F4;
+  --klyro-google-green:  #34A853;
+  --klyro-google-yellow: #FBBC05;
+  --klyro-google-red:    #EA4335;
+  --klyro-google-ink:    #0F172A;
+  --klyro-forms-violet:  #7E57C2;
+  --klyro-forms-tint:    #B39DDB;
+  --klyro-forms-surface: #1C152B;
+  --klyro-forms-border:  #352554;
+  --klyro-chef-surface:  #1F1912;
+  --klyro-chef-border:   #3D2B14;
+
+  /* 1.8 Browser Signature Gradients */
+  --klyro-grad-wordmark: linear-gradient(95deg, #5DCBFA 0%, #0066FF 100%);
+  --klyro-grad-progress: linear-gradient(90deg, #38BDF8 0%, #0066FF 100%);
+  --klyro-grad-avatar:   linear-gradient(135deg, #38BDF8 0%, #0066FF 100%);
+  --klyro-grad-home-glow:radial-gradient(circle, rgba(16,117,254,0.08) 0%, rgba(56,189,248,0.025) 52%, transparent 100%);
+
+  /* 1.9 Typography & Geometry */
+  --font-browser-sans: "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+  --font-browser-mono: "Consolas", "Cascadia Code", monospace;
+
+  --radius-tile-badge:   10px;
+  --radius-card:         12px;
+  --radius-popover:      16px;
+  --radius-chip:         17px;
+  --radius-modal:        18px;
+  --radius-toolbar-pill: 20px;
+  --radius-pin-input:    22px;
+  --radius-launch-pill:  23px;
+  --radius-hero-search:  25px;
+  --radius-full:         9999px;
+
+  --motion-fast:         120ms cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-press-pill:   scale(0.985);
+  --motion-press-icon:   scale(0.95);
+
+  /* ---------------------------------------------------------------------------
+     LAYER 2: SEMANTIC BROWSER ROLES
+     --------------------------------------------------------------------------- */
+  --bg-canvas:          var(--klyro-midnight-950);
+  --bg-chrome:          var(--klyro-midnight-975);
+  --bg-card:            var(--klyro-midnight-900);
+  --bg-header-strip:    var(--klyro-midnight-925);
+  --bg-dynamic-row:     var(--klyro-midnight-915);
+  --bg-elevated:        var(--klyro-midnight-875);
+  --bg-scrim-85:        rgba(5, 8, 16, 0.85);
+  --bg-scrim-80:        rgba(5, 8, 16, 0.80);
+
+  --border-hairline:    var(--klyro-midnight-850);
+  --border-hover:       var(--klyro-midnight-750);
+  --border-modal-tile:  var(--klyro-midnight-800);
+  --border-focus:       var(--klyro-cobalt-400);
+  --ring-keyboard:      var(--klyro-cyan-400);
+
+  --text-primary:       var(--klyro-midnight-50);
+  --text-secondary:     var(--klyro-midnight-400);
+  --text-muted:         var(--klyro-midnight-500);
+
+  --action-primary:     var(--klyro-cobalt-600);
+  --action-hover:       var(--klyro-cobalt-500);
+  --action-pressed:     var(--klyro-cobalt-700);
+  --action-rim:         var(--klyro-cobalt-750);
+
+  --status-ready:       var(--klyro-emerald-500);
+  --status-warn:        var(--klyro-amber-500);
+  --status-high-warn:   var(--klyro-amber-400);
+  --status-danger:      var(--klyro-crimson-500);
+
+  /* ---------------------------------------------------------------------------
+     LAYER 3: COMPONENT TOKENS
+     --------------------------------------------------------------------------- */
+  --btn-pill-height:        46px;
+  --btn-pill-radius:        var(--radius-launch-pill);
+  --btn-chip-height:        34px;
+  --btn-compact-height:     30px;
+  --tab-strip-height:       40px;
+  --toolbar-height:         56px;
+  --toolbar-icon-size:      36px;
+  --url-capsule-height:     40px;
+  --hero-search-width:      620px;
+  --hero-search-height:     50px;
+  --portal-tile-width:      168px;
+  --portal-tile-height:     104px;
+  --modal-max-width:        400px;
+  --popover-wifi-width:     372px;
+  --popover-profile-width:  276px;
+}

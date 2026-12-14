@@ -21,7 +21,6 @@ public sealed class OnboardingState
     public string? GoogleGivenName { get; set; }
     public string? GoogleFamilyName { get; set; }
     public string? GoogleHostedDomain { get; set; }
-    public string? GoogleWebSessionEmail { get; set; }
     public string? AppVersion { get; set; } = "1.0.0";
 }
 
@@ -134,7 +133,6 @@ public sealed class OnboardingStateStore
             state.GoogleGivenName = !string.IsNullOrWhiteSpace(user.GivenName) ? user.GivenName : null;
             state.GoogleFamilyName = !string.IsNullOrWhiteSpace(user.FamilyName) ? user.FamilyName : null;
             state.GoogleHostedDomain = !string.IsNullOrWhiteSpace(user.HostedDomain) ? user.HostedDomain : null;
-            state.GoogleWebSessionEmail = null;
         }
         else
         {
@@ -171,7 +169,6 @@ public sealed class OnboardingStateStore
             state.GoogleGivenName = !string.IsNullOrWhiteSpace(user.GivenName) ? user.GivenName : null;
             state.GoogleFamilyName = !string.IsNullOrWhiteSpace(user.FamilyName) ? user.FamilyName : null;
             state.GoogleHostedDomain = !string.IsNullOrWhiteSpace(user.HostedDomain) ? user.HostedDomain : null;
-            state.GoogleWebSessionEmail = null;
         }
         else
         {
@@ -182,30 +179,6 @@ public sealed class OnboardingStateStore
             if (!string.IsNullOrWhiteSpace(user.HostedDomain)) state.GoogleHostedDomain = user.HostedDomain;
         }
         SaveState(state);
-    }
-
-    public void MarkWebSessionConnected(string email)
-    {
-        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
-        {
-            return;
-        }
-
-        var state = LoadState();
-        state.GoogleWebSessionEmail = email.Trim();
-        SaveState(state);
-    }
-
-    public bool IsWebSessionConnectedFor(string? email)
-    {
-        if (!GoogleIdentityValidator.IsValidGoogleEmail(email))
-        {
-            return false;
-        }
-
-        var state = LoadState();
-        return !string.IsNullOrWhiteSpace(state.GoogleWebSessionEmail) &&
-               string.Equals(state.GoogleWebSessionEmail.Trim(), email!.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     public AuthenticatedUser? GetAuthenticatedUser()

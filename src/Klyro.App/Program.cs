@@ -143,12 +143,6 @@ public static class Program
                     var onboardingFile = Path.Combine(klyroDir, "onboarding_state.json");
                     if (File.Exists(onboardingFile)) File.Delete(onboardingFile);
 
-                    var oauthSessionFile = Path.Combine(klyroDir, Klyro.Core.Persistence.OAuthSessionStore.DefaultFileName);
-                    if (File.Exists(oauthSessionFile)) File.Delete(oauthSessionFile);
-
-                    var oauthSessionTmp = oauthSessionFile + ".tmp";
-                    if (File.Exists(oauthSessionTmp)) File.Delete(oauthSessionTmp);
-
                     var sessionFile = Path.Combine(klyroDir, "session_recovery.json");
                     if (File.Exists(sessionFile)) File.Delete(sessionFile);
 

@@ -29,7 +29,6 @@ public sealed partial class MainPage : Page
 {
     private KlyroConfiguration _config = new();
     private readonly OnboardingStateStore _onboardingStore = new();
-    private readonly OAuthSessionStore _oauthSessionStore = new();
     private AuthenticatedUser? _authenticatedCandidate;
     private AuditLogger? _auditLogger;
     private AllowlistManager? _allowlistManager;
@@ -428,54 +427,6 @@ public sealed partial class MainPage : Page
         {
             LoadProfileAvatar();
         }
-        if (_authenticatedCandidate != null && !string.IsNullOrWhiteSpace(_authenticatedCandidate.Email))
-        {
-            var safeCandidateEmail = _authenticatedCandidate.Email.Replace("\"", "\\\"");
-            string googleIdentityScript = $$"""
-                (() => {
-                    const targetEmail = "{{safeCandidateEmail}}";
-                    if (!targetEmail) return;
-
-                    function autofillGoogleIdentity() {
-                        if (!window.location.hostname.includes("google.com")) return;
-
-                        // 1. Google OAuth / Sign-in email input field
-                        const emailInput = document.querySelector('input[type="email"], #identifierId, input[name="identifier"]');
-                        if (emailInput && (!emailInput.value || emailInput.value.trim() === '')) {
-                            emailInput.value = targetEmail;
-                            emailInput.dispatchEvent(new Event('input', { bubbles: true }));
-                            emailInput.dispatchEvent(new Event('change', { bubbles: true }));
-                        }
-
-                        // 2. Google multi-account chooser selection
-                        const accountItems = document.querySelectorAll('[data-identifier], [data-email], li[data-profileidentifier]');
-                        for (const item of accountItems) {
-                            const id = (item.getAttribute('data-identifier') || item.getAttribute('data-email') || item.getAttribute('aria-label') || '').toLowerCase();
-                            if (id.includes(targetEmail.toLowerCase())) {
-                                if (typeof item.click === 'function') {
-                                    item.click();
-                                    break;
-                                }
-                            }
-                        }
-                    }
-
-                    if (document.readyState === 'loading') {
-                        document.addEventListener('DOMContentLoaded', autofillGoogleIdentity);
-                    } else {
-                        autofillGoogleIdentity();
-                    }
-                    setTimeout(autofillGoogleIdentity, 300);
-                    setTimeout(autofillGoogleIdentity, 800);
-                    setTimeout(autofillGoogleIdentity, 1600);
-                })();
-                """;
-            try
-            {
-                await ExamWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(googleIdentityScript);
-            }
-            catch { }
-        }
 
         // Attach strict security guards
         ExamWebView.CoreWebView2.NavigationStarting += ExamWebView_NavigationStarting;
@@ -512,39 +463,6 @@ public sealed partial class MainPage : Page
             ShowBlockedUrlOverlay(e.Uri);
             return;
         }
-
-        // Propagate authenticated Google user identity only on initial Google Sign-In entry URLs
-        // (never interrupt mid-flow /v3/signin/challenge, /CheckCookie, or POST OAuth callbacks)
-        if (TryRedirectWithLoginHint(ExamWebView.CoreWebView2, e, "Injecting authenticated Google login hint"))
-        {
-            return;
-        }
-    }
-
-    private bool TryRedirectWithLoginHint(
-        Microsoft.Web.WebView2.Core.CoreWebView2? coreWebView2,
-        Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs args,
-        string auditActionLabel)
-    {
-        if (coreWebView2 == null ||
-            args.NavigationKind == Microsoft.Web.WebView2.Core.CoreWebView2NavigationKind.BackOrForward ||
-            !GoogleAuthHelpers.ShouldInjectLoginHint(args.Uri))
-        {
-            return false;
-        }
-
-        var authUser = _authenticatedCandidate ?? _onboardingStore.GetAuthenticatedUser();
-        if (authUser == null || string.IsNullOrWhiteSpace(authUser.Email))
-        {
-            return false;
-        }
-
-        args.Cancel = true;
-        string delimiter = args.Uri.Contains('?') ? "&" : "?";
-        string augmentedUri = $"{args.Uri}{delimiter}login_hint={Uri.EscapeDataString(authUser.Email)}";
-        _auditLogger?.Log(EventType.PORTAL_AUTH_STARTED, "ACTIVE", $"{auditActionLabel} for {authUser.Email}", augmentedUri);
-        DispatcherQueue.TryEnqueue(() => coreWebView2.Navigate(augmentedUri));
-        return true;
     }
 
     private void ExamWebView_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
@@ -560,28 +478,6 @@ public sealed partial class MainPage : Page
         else if (e.IsSuccess)
         {
             ExamErrorOverlay.Visibility = Visibility.Collapsed;
-
-            // When navigating to Google Sign-In, ensure the email input is populated with authenticated identity
-            if (IsGoogleAuthUri(ExamWebView.Source?.ToString()))
-            {
-                var authUser = _authenticatedCandidate ?? _onboardingStore.GetAuthenticatedUser();
-                if (authUser != null && !string.IsNullOrWhiteSpace(authUser.Email))
-                {
-                    string safeEmail = authUser.Email.Replace("\"", "\\\"");
-                    string js = $$"""
-                        (() => {
-                            const email = "{{safeEmail}}";
-                            const input = document.querySelector('input[type="email"], #identifierId, input[name="identifier"]');
-                            if (input && (!input.value || input.value.trim() === '')) {
-                                input.value = email;
-                                input.dispatchEvent(new Event('input', { bubbles: true }));
-                                input.dispatchEvent(new Event('change', { bubbles: true }));
-                            }
-                        })();
-                        """;
-                    try { _ = ExamWebView.CoreWebView2?.ExecuteScriptAsync(js); } catch { }
-                }
-            }
         }
     }
 
@@ -677,8 +573,6 @@ public sealed partial class MainPage : Page
                             _auditLogger?.Log(EventType.NAVIGATION_BLOCKED, "ACTIVE", $"Blocked OAuth popup navigation: {navDecision.Reason}", pe.Uri);
                             return;
                         }
-
-                        TryRedirectWithLoginHint(popupWebView.CoreWebView2, pe, "Injecting authenticated Google login hint in OAuth popup");
                     };
 
                     popupWebView.CoreWebView2.FrameNavigationStarting += ExamWebView_FrameNavigationStarting;
@@ -749,20 +643,6 @@ public sealed partial class MainPage : Page
     private void OAuthPopupBackdrop_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
         CloseActiveOAuthPopup();
-    }
-
-    private static bool IsGoogleAuthUri(string? uri)
-    {
-        if (string.IsNullOrWhiteSpace(uri)) return false;
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
-        if (!parsed.Host.EndsWith("google.com", StringComparison.OrdinalIgnoreCase)) return false;
-
-        var path = parsed.AbsolutePath.ToLowerInvariant();
-        return path.StartsWith("/o/oauth2/") ||
-               path.StartsWith("/signin/") ||
-               path.StartsWith("/v3/signin/") ||
-               path.StartsWith("/servicelogin") ||
-               path.StartsWith("/accountchooser");
     }
 
     private void ExamWebView_DownloadStarting(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2DownloadStartingEventArgs e)
@@ -2404,22 +2284,22 @@ public sealed partial class MainPage : Page
                 : "Candidate";
             DropdownEmail.Text = _authenticatedCandidate.Email ?? "Not signed in";
 
-            // Decode avatar bytes via ProfileAvatarLoader into two independent BitmapImage instances
-            // (eliminates WinUI 3 collapsed ImageBrush deadlock for both header and collapsed dropdown)
-            if (!string.IsNullOrWhiteSpace(_authenticatedCandidate.PhotoUrl))
+            // Decode avatar bytes via ProfileAvatarLoader (PhotoUrl + email cache + Chrome metadata fallback)
+            if (!string.IsNullOrWhiteSpace(_authenticatedCandidate.PhotoUrl) ||
+                GoogleIdentityValidator.IsValidGoogleEmail(_authenticatedCandidate.Email))
             {
                 int seq = Interlocked.Increment(ref _profileAvatarSeq);
-                _ = LoadProfileAvatarBitmapsAsync(_authenticatedCandidate.PhotoUrl, seq);
+                _ = LoadProfileAvatarBitmapsAsync(_authenticatedCandidate.PhotoUrl, _authenticatedCandidate.Email, seq);
             }
         }
         catch { }
     }
 
-    private async Task LoadProfileAvatarBitmapsAsync(string photoUrl, int seq)
+    private async Task LoadProfileAvatarBitmapsAsync(string? photoUrl, string? email, int seq)
     {
         try
         {
-            byte[]? bytes = await ProfileAvatarLoader.LoadAvatarBytesAsync(photoUrl);
+            byte[]? bytes = await ProfileAvatarLoader.LoadBytesForUserAsync(photoUrl, email);
             if (bytes == null || seq != _profileAvatarSeq)
             {
                 return;
@@ -2434,16 +2314,16 @@ public sealed partial class MainPage : Page
 
             if (headerBitmap != null)
             {
-                ProfilePhotoBrush.ImageSource = headerBitmap;
                 ProfilePhotoCircle.Visibility = Visibility.Visible;
+                ProfilePhotoBrush.ImageSource = headerBitmap;
                 ProfileInitialsCircle.Visibility = Visibility.Collapsed;
                 ProfileInitialsText.Visibility = Visibility.Collapsed;
             }
 
             if (dropdownBitmap != null)
             {
-                DropdownPhotoBrush.ImageSource = dropdownBitmap;
                 DropdownPhotoCircle.Visibility = Visibility.Visible;
+                DropdownPhotoBrush.ImageSource = dropdownBitmap;
                 DropdownInitialsCircle.Visibility = Visibility.Collapsed;
                 DropdownInitialsText.Visibility = Visibility.Collapsed;
             }
@@ -2480,17 +2360,6 @@ public sealed partial class MainPage : Page
         {
             ProfileDropdownOverlay.Visibility = Visibility.Collapsed;
 
-            // Revoke persisted Google OAuth refresh token (best-effort) and clear DPAPI token store
-            try
-            {
-                var savedSession = _oauthSessionStore.LoadSession();
-                if (!string.IsNullOrWhiteSpace(savedSession?.RefreshToken))
-                {
-                    _ = PkceHelper.RevokeTokenAsync(savedSession.RefreshToken);
-                }
-            }
-            catch { }
-            _oauthSessionStore.Clear();
             ProfileAvatarLoader.ClearCache();
             CloseActiveOAuthPopup();
 
@@ -2504,7 +2373,7 @@ public sealed partial class MainPage : Page
             _onboardingStore.Reset();
             _authenticatedCandidate = null;
 
-            _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate logged out. OAuth session revoked and cleared.");
+            _auditLogger?.Log(EventType.EXAM_COMPLETED, "LOGOUT", "Candidate signed out. Cached profile and shared WebView2 Google cookies cleared.");
 
             // Stop assessment workers before returning to LaunchPage (MainWindow retains global lockdown until exit)
             try { _tabWorkerManager?.StopAll(); } catch { }

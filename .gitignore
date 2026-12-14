@@ -36,6 +36,8 @@ token*.json
 *password*
 !*.md
 !*.cs
+!*.xaml
+!docs/design-system/tokens.*
 
 # -----------------------------------------------------------------------------
 # 2. Klyro Local Runtime Profiles, Storage & Diagnostic Logs
@@ -124,3 +126,11 @@ ehthumbs.db
 desktop.ini
 .DS_Store
 ._*
+
+# -----------------------------------------------------------------------------
+# 8. Node.js, Vite & TypeScript (admin/)
+# -----------------------------------------------------------------------------
+node_modules/
+*.tsbuildinfo
+.vite/
+.vite-temp/

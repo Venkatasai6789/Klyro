@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klyro Browser Design System (WinUI 3)</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #070A11;
+      color: #F8FAFC;
+      font-family: var(--font-browser-sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+    .ds-layout { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; }
+
+    /* Sidebar Navigation */
+    .ds-nav {
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+      background: #090D16; border-right: 1px solid #1E293B;
+      padding: 24px 16px;
+    }
+    .ds-brand {
+      display: flex; align-items: center; gap: 11px;
+      padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid #1E293B;
+    }
+    .ds-brand img { width: 32px; height: 32px; }
+    .ds-brand-title {
+      font-size: 16px; font-weight: 700; letter-spacing: -0.02em;
+      background: linear-gradient(95deg, #5DCBFA, #0066FF);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .ds-brand-sub { font-size: 11px; color: #64748B; font-weight: 600; }
+    .ds-nav-group { margin-bottom: 16px; }
+    .ds-nav-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: #64748B; padding: 0 10px 6px;
+    }
+    .ds-nav a {
+      display: block; padding: 7px 10px; border-radius: 8px;
+      color: #94A3B8; text-decoration: none; font-size: 12.5px; font-weight: 500;
+      transition: background 120ms, color 120ms;
+    }
+    .ds-nav a:hover { background: #162033; color: #F8FAFC; }
+
+    /* Content */
+    .ds-main { padding: 40px 48px 80px; max-width: 1320px; }
+    .ds-hero {
+      background: radial-gradient(circle at 80% 20%, rgba(16,117,254,0.12), transparent 55%), #0B0F17;
+      border: 1px solid #1E293B; border-radius: 16px; padding: 30px 34px; margin-bottom: 42px;
+    }
+    .ds-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: #0F1F3A; border: 1px solid #1E3A5F; color: #38BDF8; margin-bottom: 12px;
+    }
+    .ds-hero h1 { margin: 0 0 8px; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: #F8FAFC; }
+    .ds-hero p { margin: 0; color: #94A3B8; max-width: 780px; font-size: 14px; }
+
+    .ds-section { margin-bottom: 52px; scroll-margin-top: 24px; }
+    .ds-section-head { margin-bottom: 16px; }
+    .ds-section-head h2 { margin: 0 0 4px; font-size: 21px; font-weight: 700; color: #F8FAFC; letter-spacing: -0.015em; }
+    .ds-section-head p { margin: 0; font-size: 13px; color: #94A3B8; }
+
+    /* Capture Sheet Container */
+    .capture-frame {
+      background: #0B0F17;
+      border: 1px solid #1E293B;
+      border-radius: 16px;
+      padding: 24px 26px;
+      margin-bottom: 20px;
+    }
+    .frame-title-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #192336;
+    }
+    .frame-title { font-size: 15px; font-weight: 700; color: #F8FAFC; }
+    .frame-badge {
+      font-family: var(--font-browser-mono);
+      font-size: 11px; color: #38BDF8; background: #0D1422;
+      border: 1px solid #1E293B; padding: 3px 9px; border-radius: 6px;
+    }
+
+    .sub-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #64748B; margin: 18px 0 10px;
+    }
+    .sub-label:first-child { margin-top: 0; }
+
+    /* Swatch Grid */
+    .palette-family { margin-bottom: 20px; }
+    .palette-family:last-child { margin-bottom: 0; }
+    .palette-family-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+    .palette-family-name { font-size: 13.5px; font-weight: 700; color: #F8FAFC; }
+    .palette-family-desc { font-size: 11.5px; color: #94A3B8; }
+    .swatch-row {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px;
+    }
+    .swatch { background: #111827; border: 1px solid #1E293B; border-radius: 10px; overflow: hidden; }
+    .swatch-color {
+      height: 48px; width: 100%; display: flex; align-items: flex-end; justify-content: flex-end; padding: 5px 7px;
+      font-family: var(--font-browser-mono); font-size: 10px; font-weight: 600;
+    }
+    .swatch-meta { padding: 7px 8px; }
+    .swatch-step { font-size: 11px; font-weight: 700; color: #F8FAFC; display:flex; align-items:center; justify-content:space-between; gap:4px; }
+    .swatch-tag { font-size: 9px; font-weight: 600; color: #38BDF8; background: #0F1F3A; border: 1px solid #1E3A5F; padding: 0 4px; border-radius: 3px; }
+    .swatch-tag.scale { color: #64748B; background: #0D1422; border-color: #1E293B; }
+    .swatch-hex { font-family: var(--font-browser-mono); font-size: 11px; color: #94A3B8; }
+    .swatch-role { font-size: 10px; color: #64748B; margin-top: 2px; line-height: 1.3; }
+
+    /* Layouts */
+    .row-wrap { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .state-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .state-tag { font-family: var(--font-browser-mono); font-size: 10.5px; color: #64748B; text-align: center; }
+    @media (max-width: 1024px) { .ds-layout { grid-template-columns: 1fr; } .ds-nav { display: none; } .grid-3 { grid-template-columns: 1fr 1fr; } }
+
+    /* Browser WinUI 3 Component Replicas */
+    .win-btn {
+      font-family: var(--font-browser-sans);
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      font-weight: 600; cursor: default; border: 1px solid transparent;
+    }
+    .win-pill-primary {
+      height: 46px; padding: 0 28px; border-radius: 23px; font-size: 14.5px;
+      background: #0066FF; border-color: #2563EB; color: #FFFFFF;
+    }
+    .win-pill-primary.hover { background: #1A75FF; border-color: #3B82F6; }
+    .win-pill-primary.pressed { background: #0052CC; border-color: #1D4ED8; transform: scale(0.985); }
+    .win-pill-primary.disabled { opacity: 0.45; }
+    .win-pill-primary.focused { box-shadow: 0 0 0 2px #0B0F17, 0 0 0 4px #38BDF8; }
+
+    .win-pill-google {
+      height: 46px; padding: 0 26px; border-radius: 23px; font-size: 14.5px;
+      background: #FFFFFF; border-color: #E2E8F0; color: #0F172A;
+    }
+    .win-pill-google.hover { background: #F1F5F9; border-color: #CBD5E1; }
+    .win-pill-google.verified { background: #ECFDF5; border-color: #10B981; color: #065F46; }
+    .win-pill-secondary {
+      height: 46px; padding: 0 24px; border-radius: 23px; font-size: 14px;
+      background: #111827; border-color: #1E293B; color: #E2E8F0;
+    }
+    .win-pill-secondary.hover { background: #162033; border-color: #2B3F66; color: #F8FAFC; }
+    .win-pill-secondary.pressed { background: #1C2A44; border-color: #334155; transform: scale(0.985); }
+    .win-pill-danger {
+      height: 40px; padding: 0 24px; border-radius: 20px; font-size: 13.5px;
+      background: #DC2626; border-color: #EF4444; color: #FFFFFF;
+    }
+    .win-pill-danger.hover { background: #EF4444; border-color: #F87171; }
+    .win-pill-chip {
+      height: 34px; padding: 0 14px; border-radius: 17px; font-size: 12px;
+      background: #111827; border-color: #253554; color: #E2E8F0;
+    }
+    .win-pill-chip.hover { background: #162033; border-color: #38BDF8; color: #F8FAFC; }
+    .win-pill-ghost {
+      height: 40px; padding: 0 18px; border-radius: 20px; font-size: 13px; font-weight: 500;
+      background: transparent; color: #94A3B8;
+    }
+    .win-pill-ghost.hover { background: #162033; color: #F8FAFC; }
+    .win-compact-pill {
+      height: 30px; padding: 0 14px; border-radius: 15px; font-size: 11.5px;
+      background: #162033; border-color: #253554; color: #CBD5E1;
+    }
+    .win-toolbar-btn {
+      width: 36px; height: 36px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: transparent; border: 1px solid transparent; color: #CBD5E1;
+    }
+    .win-toolbar-btn.hover { background: #162033; border-color: #2B3F66; color: #F8FAFC; }
+    .win-toolbar-btn.disabled { opacity: 0.32; }
+
+    /* Tab Strip & Glows */
+    .wifi-tab-online { border: 1.4px solid #10B981; background: #0A1819; color: #E2E8F0; box-shadow: 0 0 10px rgba(16,185,129,0.22); }
+    .wifi-tab-portal { border: 1.4px solid #38BDF8; background: #0C1A2B; color: #E2E8F0; box-shadow: 0 0 10px rgba(56,189,248,0.24); }
+    .wifi-tab-offline { border: 1.4px solid #EF4444; background: #1F1014; color: #FCA5A5; box-shadow: 0 0 10px rgba(239,68,68,0.24); }
+
+    /* Tables & Galleries */
+    .spec-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 12px; }
+    .spec-table th { text-align: left; padding: 8px 10px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748B; border-bottom: 1px solid #1E293B; }
+    .spec-table td { padding: 8px 10px; border-bottom: 1px solid #162033; color: #CBD5E1; }
+    .spec-table td:first-child { font-weight: 600; color: #F8FAFC; }
+    .mono { font-family: var(--font-browser-mono); font-size: 11.5px; color: #38BDF8; }
+
+    .screen-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .screen-card { background: #0B0F17; border: 1px solid #1E293B; border-radius: 14px; overflow: hidden; }
+    .screen-card img { width: 100%; display: block; border-bottom: 1px solid #1E293B; }
+    .screen-card-meta { padding: 12px 14px; }
+    .screen-card-title { font-size: 13px; font-weight: 700; color: #F8FAFC; }
+    .screen-card-desc { font-size: 11.5px; color: #94A3B8; margin-top: 3px; }
+    @media (max-width: 900px) { .screen-grid, .grid-2 { grid-template-columns: 1fr; } }
+
+    .font-mono-win { font-family: var(--font-browser-mono); }
+  </style>
+</head>
+<body>
+<div class="ds-layout">
+  <aside class="ds-nav">
+    <div class="ds-brand">
+      <img src="./assets/Klyro_Logo.png" alt="Klyro" />
+      <div>
+        <div class="ds-brand-title">Klyro Browser</div>
+        <div class="ds-brand-sub">Design System v1.2.0</div>
+      </div>
+    </div>
+
+    <div class="ds-nav-group">
+      <div class="ds-nav-label">Foundations</div>
+      <a href="#overview">System Overview</a>
+      <a href="#palette-neutrals">Neutrals · Midnight 50–990</a>
+      <a href="#palette-brand">Brand &amp; Semantic 50–950</a>
+      <a href="#gradients">Gradients &amp; Perimeter Sweeps</a>
+      <a href="#typography">Typography &amp; 5-Tier Scale</a>
+      <a href="#geometry">Spacing, Radii &amp; Rim Depth</a>
+    </div>
+
+    <div class="ds-nav-group">
+      <div class="ds-nav-label">Browser Components</div>
+      <a href="#buttons">Buttons &amp; Window Chrome</a>
+      <a href="#inputs">Search, URL &amp; PIN Inputs</a>
+      <a href="#navigation">Tab Chrome, Toolbar &amp; Steppers</a>
+      <a href="#cards">Cards, Checks &amp; Portal Tiles</a>
+      <a href="#badges">Latency &amp; Status Pills</a>
+      <a href="#modals">Modals, Popovers &amp; Lockout</a>
+      <a href="#icons">3D Icons &amp; 24px Vector SVGs</a>
+    </div>
+
+    <div class="ds-nav-group">
+      <div class="ds-nav-label">Analyzed Browser Screens</div>
+      <a href="#screens-onboarding">Launch &amp; Onboarding (States 1–7)</a>
+      <a href="#screens-shell">Browser Shell &amp; Lockout Modals</a>
+    </div>
+
+    <div class="ds-nav-group">
+      <div class="ds-nav-label">Bundled Docs &amp; Tokens</div>
+      <a href="./README.md">README · Bundle Map</a>
+      <a href="./DESIGN_SYSTEM.md">DESIGN_SYSTEM.md</a>
+      <a href="./docs/01-color-palette.md">01 · Color Palette</a>
+      <a href="./docs/02-typography-geometry.md">02 · Type &amp; Geometry</a>
+      <a href="./docs/03-components.md">03 · Component Catalog</a>
+      <a href="./docs/04-screens-onboarding.md">04 · Onboarding Screens</a>
+      <a href="./docs/05-screens-browser.md">05 · Browser Shell</a>
+      <a href="./docs/06-icons-and-assets.md">06 · Icons &amp; Assets</a>
+      <a href="./tokens.json">tokens.json</a>
+      <a href="./tokens.css">tokens.css</a>
+      <a href="./KlyroTokens.xaml">KlyroTokens.xaml</a>
+    </div>
+  </aside>
+
+  <main class="ds-main">
+    <!-- HEADER -->
+    <section id="overview" class="ds-hero">
+      <div class="ds-eyebrow">Klyro Assessment Browser · WinUI 3 · Zero UI Changes</div>
+      <h1>Klyro Browser Design System</h1>
+      <p>
+        Canonical design specification constructed exclusively from the Klyro Assessment Browser (<code>src/Klyro.App</code> —
+        <code>LaunchPage.xaml</code>, <code>MainPage.xaml</code>, responsive layout engine, and vector/3D asset suite).
+        All shades, font scales, pill physics, tab telemetry glows, and lockdown modal patterns reflect production UI 1:1.
+      </p>
+    </section>
+
+    <!-- 1. PALETTE NEUTRALS -->
+    <section id="palette-neutrals" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Midnight Navy-Slate Palette — Full 50–990 Neutral Scale</h2>
+        <p>Every text contrast step, hairline divider, interactive hover surface, canvas layer, and modal scrim used across the Klyro Browser.</p>
+      </div>
+      <div class="capture-frame" data-capture="palette-neutrals">
+        <div class="frame-title-row">
+          <div class="frame-title">Midnight Navy-Slate Complete Neutral Scale (50 – 990)</div>
+          <div class="frame-badge">LaunchPage.xaml &amp; MainPage.xaml</div>
+        </div>
+        <div id="neutrals-mount"></div>
+      </div>
+    </section>
+
+    <!-- 2. PALETTE BRAND & SEMANTIC -->
+    <section id="palette-brand" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Brand, Semantic &amp; Portal Color Palettes — Complete 50–950 Shades</h2>
+        <p>Every continuous shade ramp for Cobalt primary CTAs, Cyan focus/active sweeps, Emerald verified states, Amber/Orange ping thresholds, Crimson lockouts, and Partner Tiles.</p>
+      </div>
+      <div class="capture-frame" data-capture="palette-brand-semantic">
+        <div class="frame-title-row">
+          <div class="frame-title">Brand, Semantic &amp; Partner Shade Scales (50 – 950)</div>
+          <div class="frame-badge">Primitives · Direct + Full Ramp</div>
+        </div>
+        <div id="semantic-mount"></div>
+      </div>
+    </section>
+
+    <!-- 3. GRADIENTS & SWEEPS -->
+    <section id="gradients" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Browser Gradients &amp; Animated Wi-Fi Perimeter Sweeps</h2>
+        <p>Signature display wordmark gradients, progress bars, initials avatars, ambient home halo, and Dual-WebView Wi-Fi tab state sweeps.</p>
+      </div>
+      <div class="capture-frame" data-capture="gradients-surfaces">
+        <div class="frame-title-row">
+          <div class="frame-title">Klyro Browser Gradients, Radial Glow &amp; Wi-Fi Tab Sweeps</div>
+          <div class="frame-badge">XAML Brush Architecture</div>
+        </div>
+        <div class="grid-3">
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="height:44px;border-radius:8px;background:linear-gradient(95deg,#5DCBFA 0%,#0066FF 100%);margin-bottom:10px;"></div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">KlyroTextGradientBrush</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#5DCBFA (0.0) &rarr; #0066FF (1.0)</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">Wordmark on Startup Screen 1 &amp; Home Header.</div>
+          </div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="height:44px;border-radius:8px;background:linear-gradient(90deg,#38BDF8 0%,#0066FF 100%);margin-bottom:10px;"></div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">ProgressFillGradientBrush</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#38BDF8 (0.0) &rarr; #0066FF (1.0)</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">Startup 6px diagnostic capsule progress bar.</div>
+          </div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="height:44px;border-radius:8px;background:linear-gradient(135deg,#38BDF8 0%,#0066FF 100%);margin-bottom:10px;"></div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">AvatarGradientBrush</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#38BDF8 (0,0) &rarr; #0066FF (1,1)</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">Initials avatar circle (52px &amp; 40px) fallback.</div>
+          </div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="height:44px;border-radius:8px;background:radial-gradient(circle, rgba(16,117,254,0.22) 0%, rgba(56,189,248,0.06) 52%, #0B0F17 100%);border:1px solid #1E293B;margin-bottom:10px;"></div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">Home Ambient Center Glow</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#141075FE &rarr; #0638BDF8 &rarr; #0000</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">640×640 radial halo behind Home Search capsule.</div>
+          </div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="height:44px;border-radius:8px;background:linear-gradient(90deg,#0A1819,#10B981,#86EFAC);border:1.5px solid #34D399;margin-bottom:10px;"></div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">Wi-Fi Online Sweep (9s)</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#10B981 &rarr; #34D399 &rarr; #86EFAC</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">Active 360° perimeter glow on #0A1819 Wi-Fi tab.</div>
+          </div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:14px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+              <div style="height:44px;border-radius:8px;background:linear-gradient(90deg,#0C1A2B,#0284C7,#7DD3FC);border:1.5px solid #38BDF8;"></div>
+              <div style="height:44px;border-radius:8px;background:linear-gradient(90deg,#1F1014,#B91C1C,#FCA5A5);border:1.5px solid #EF4444;"></div>
+            </div>
+            <div style="font-size:12.5px;font-weight:700;color:#F8FAFC;">Portal &amp; Offline Sweeps (6s)</div>
+            <div class="font-mono-win" style="font-size:10.5px;color:#94A3B8;margin-top:2px;">#38BDF8/#7DD3FC · #EF4444/#FCA5A5</div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px;">Captive-portal blue (#0C1A2B) &amp; Offline red (#1F1014).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. TYPOGRAPHY & RESPONSIVE SCALING -->
+    <section id="typography" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Typography System &amp; 5-Tier Responsive Scaling Engine</h2>
+        <p>WinUI 3 optical Display / UI hierarchy in Segoe UI Variable Display + Segoe UI, anchored across 5 responsive viewport tiers.</p>
+      </div>
+      <div class="capture-frame" data-capture="typography-specimens">
+        <div class="frame-title-row">
+          <div class="frame-title">Klyro Browser Type Scale &amp; 5-Tier Responsive Font Scaling</div>
+          <div class="frame-badge">LaunchPage.ApplyResponsiveLayout()</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Display / Wordmark</span>
+            <span style="font-size:46px;font-weight:700;letter-spacing:-0.02em;line-height:1.1;background:linear-gradient(95deg,#5DCBFA,#0066FF);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Klyro</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">36–50px · Bold · -20 trk</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Onboarding Headline</span>
+            <span style="font-size:36px;font-weight:700;letter-spacing:-0.02em;line-height:1.16;color:#F8FAFC;">Prepare your environment</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">28–42px · Bold · 1.16×</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Home Subtitle</span>
+            <span style="font-size:17px;font-weight:400;color:#94A3B8;">Focused assessment workspace with verified portals</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">17px / 15.5px · Regular</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Modal / Card Heading</span>
+            <span style="font-size:16.5px;font-weight:600;color:#F8FAFC;">Invigilator Authorization Required</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">16.5px · SemiBold</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Pill CTA / Body Copy</span>
+            <span style="font-size:14.5px;font-weight:600;color:#F8FAFC;">Get Started · Start Check · Verify &amp; Bypass</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">13–15.5px · 400 / 600</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;border-bottom:1px solid #192336;padding-bottom:12px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Tab / URL / Popover</span>
+            <span style="font-size:12.5px;font-weight:500;color:#CBD5E1;">Assessment Home · https://www.codechef.com · 24 ms</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">12–13px · Medium</span>
+          </div>
+          <div style="display:grid;grid-template-columns:190px 1fr 220px;align-items:baseline;gap:14px;">
+            <span class="font-mono-win" style="font-size:11px;color:#38BDF8;">Incident ID / Footnote</span>
+            <span class="font-mono-win" style="font-size:11.5px;color:#64748B;">INC-8941 · Used only to verify your identity during assessments.</span>
+            <span class="font-mono-win" style="font-size:11px;color:#94A3B8;text-align:right;">10.5–11.5px · Mono/Reg</span>
+          </div>
+        </div>
+      </div>
+
+      <table class="spec-table">
+        <thead>
+          <tr><th>Tier</th><th>Trigger Condition</th><th>Hero Split (L/R)</th><th>Wordmark / Headline / Body</th><th>CTA Height / Font</th><th>Content Width</th><th>Icon Tile / Img</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Narrow</td><td class="mono">w &lt; 820</td><td>0 / 1* (Collapsed)</td><td>36px / 28px / 13px</td><td>42px / 14px</td><td>280–380px</td><td>40px / 24px</td></tr>
+          <tr><td>Compact</td><td class="mono">w &lt;= 1120 || h &lt;= 680</td><td>0.42 / 0.58</td><td>38px / 30px / 13px</td><td>44px / 14px</td><td>320–376px</td><td>42px / 25px</td></tr>
+          <tr><td>Standard</td><td class="mono">w &lt;= 1380 || h &lt;= 820</td><td>0.46 / 0.54</td><td>42px / 32px / 14px</td><td>46px / 14.5px</td><td>360–412px</td><td>44px / 26px</td></tr>
+          <tr><td>Comfortable</td><td class="mono">w &lt;= 1680 || h &lt;= 980</td><td>0.48 / 0.52</td><td>46px / 38px / 14.5px</td><td>48px / 15px</td><td>420px</td><td>46px / 28px</td></tr>
+          <tr><td>Expanded</td><td class="mono">w &gt; 1680</td><td>0.50 / 0.50</td><td>50px / 42px / 15px</td><td>50px / 15.5px</td><td>448px</td><td>50px / 30px</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 5. GEOMETRY & ELEVATION -->
+    <section id="geometry" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Spacing, Corner Radii &amp; Rim-Light Depth Stack</h2>
+        <p>Browser geometry pairs pill-shaped interactive controls with 1px Midnight rim borders rather than muddy dark drop shadows.</p>
+      </div>
+      <div class="capture-frame" data-capture="spacing-radius-elevation">
+        <div class="frame-title-row">
+          <div class="frame-title">Browser Corner Radii (10px – 25px) &amp; Midnight Surface Depth Hierarchy</div>
+          <div class="frame-badge">Geometry · 4px Base Unit</div>
+        </div>
+        <div class="row-wrap" style="gap:20px;margin-bottom:20px;">
+          <div class="state-col"><div style="width:52px;height:52px;border-radius:10px;background:#111827;border:1.5px solid #38BDF8;"></div><span class="state-tag">10px Icon/Tile</span></div>
+          <div class="state-col"><div style="width:52px;height:52px;border-radius:12px;background:#111827;border:1.5px solid #38BDF8;"></div><span class="state-tag">12px Card/Tab</span></div>
+          <div class="state-col"><div style="width:52px;height:52px;border-radius:16px;background:#111827;border:1.5px solid #38BDF8;"></div><span class="state-tag">16px Popover</span></div>
+          <div class="state-col"><div style="width:52px;height:52px;border-radius:18px;background:#111827;border:1.5px solid #38BDF8;"></div><span class="state-tag">18px Modal</span></div>
+          <div class="state-col"><div style="width:94px;height:40px;border-radius:20px;background:#111827;border:1.5px solid #3B82F6;"></div><span class="state-tag">20px URL Bar</span></div>
+          <div class="state-col"><div style="width:94px;height:44px;border-radius:22px;background:#111827;border:1.5px solid #1E293B;"></div><span class="state-tag">22px PIN Input</span></div>
+          <div class="state-col"><div style="width:102px;height:46px;border-radius:23px;background:#0066FF;border:1.5px solid #2563EB;"></div><span class="state-tag">23px Pill CTA</span></div>
+          <div class="state-col"><div style="width:112px;height:50px;border-radius:25px;background:#111827;border:1.5px solid #2B3F66;"></div><span class="state-tag">25px Home Search</span></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(6, minmax(0, 1fr));gap:10px;">
+          <div style="background:#050810;border:1px solid #1E293B;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L0 Scrim</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#D9050810</div></div>
+          <div style="background:#070A11;border:1px solid #1E293B;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L1 Tab Chrome</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#070A11</div></div>
+          <div style="background:#0B0F17;border:1px solid #1E293B;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L2 Canvas</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#0B0F17</div></div>
+          <div style="background:#0D1422;border:1px solid #1E293B;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L3 Header Strip</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#0D1422</div></div>
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L4 Card / Popover</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#111827</div></div>
+          <div style="background:#162033;border:1px solid #2B3F66;border-radius:10px;padding:12px 10px;"><div style="font-size:11px;font-weight:700;">L5 Hover / Lift</div><div class="font-mono-win" style="font-size:10px;color:#94A3B8;">#162033</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. BUTTONS & WINDOW CHROME -->
+    <section id="buttons" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Browser Buttons &amp; Window Chrome Controls</h2>
+        <p>Complete interactive state matrix for WinUI 3 Pill CTAs, Google Verified Sign-In, Accent Chips, Toolbar Buttons, and Window Titlebar controls.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-buttons-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Klyro Browser Button Styles &amp; Window Chrome Suite</div>
+          <div class="frame-badge">LaunchPage.xaml &amp; MainPage.xaml</div>
+        </div>
+        <div class="sub-label">LaunchPillPrimaryButtonStyle (46px · R=23 · 0.985× Press Physics) — Complete State Matrix</div>
+        <div class="row-wrap" style="margin-bottom:20px;">
+          <div class="state-col"><span class="win-btn win-pill-primary">Get Started</span><span class="state-tag">Normal #0066FF</span></div>
+          <div class="state-col"><span class="win-btn win-pill-primary hover">Get Started</span><span class="state-tag">PointerOver #1A75FF</span></div>
+          <div class="state-col"><span class="win-btn win-pill-primary pressed">Get Started</span><span class="state-tag">Pressed #0052CC / 0.985×</span></div>
+          <div class="state-col"><span class="win-btn win-pill-primary disabled">Get Started</span><span class="state-tag">Disabled 0.45</span></div>
+          <div class="state-col"><span class="win-btn win-pill-primary focused">Start Check</span><span class="state-tag">Keyboard Focus #38BDF8</span></div>
+        </div>
+
+        <div class="sub-label">Google Sign-In Pill · Secondary · Danger · Accent Chip · Ghost · Compact</div>
+        <div class="row-wrap" style="margin-bottom:20px;">
+          <div class="state-col">
+            <span class="win-btn win-pill-google">
+              <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.88-3a7.17 7.17 0 0 1-10.67-3.77H1.39v3.09A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.39 14.32a7.18 7.18 0 0 1 0-4.64V6.59H1.39a12 12 0 0 0 0 10.82l4-3.09Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.44-3.44A11.95 11.95 0 0 0 12 0 12 12 0 0 0 1.39 6.59l4 3.09A7.17 7.17 0 0 1 12 4.75Z"/></svg>
+              Continue with Google
+            </span>
+            <span class="state-tag">Google Pill #FFFFFF</span>
+          </div>
+          <div class="state-col">
+            <span class="win-btn win-pill-google hover">Continue with Google</span>
+            <span class="state-tag">Google Hover #F1F5F9</span>
+          </div>
+          <div class="state-col"><span class="win-btn win-pill-google verified">&#10003; Signed in</span><span class="state-tag">Verified #ECFDF5 / #065F46</span></div>
+          <div class="state-col"><span class="win-btn win-pill-secondary">Check Again</span><span class="state-tag">Secondary #111827</span></div>
+          <div class="state-col"><span class="win-btn win-pill-secondary hover">Back</span><span class="state-tag">Sec Hover #162033</span></div>
+          <div class="state-col"><span class="win-btn win-pill-danger">Exit</span><span class="state-tag">Danger #DC2626</span></div>
+          <div class="state-col"><span class="win-btn win-pill-chip hover">&#8644; Switch</span><span class="state-tag">Accent Chip 34px</span></div>
+          <div class="state-col"><span class="win-btn win-pill-ghost hover">Use a different account</span><span class="state-tag">Ghost Pill</span></div>
+          <div class="state-col"><span class="win-btn win-compact-pill">Scan</span><span class="state-tag">Compact 30px</span></div>
+        </div>
+
+        <div class="sub-label">Toolbar Icon Buttons (36×36 · R=10) &amp; Borderless Window Chrome (44×34)</div>
+        <div class="row-wrap">
+          <div class="state-col"><span class="win-toolbar-btn disabled"><img src="./assets/icons/nav-back.svg" width="16" height="16" alt=""/></span><span class="state-tag">Disabled 0.32</span></div>
+          <div class="state-col"><span class="win-toolbar-btn"><img src="./assets/icons/nav-forward.svg" width="16" height="16" alt=""/></span><span class="state-tag">Normal</span></div>
+          <div class="state-col"><span class="win-toolbar-btn hover"><img src="./assets/icons/nav-refresh.svg" width="16" height="16" alt=""/></span><span class="state-tag">Hover #162033</span></div>
+          <div class="state-col"><span class="win-toolbar-btn"><img src="./assets/icons/nav-home.svg" width="16" height="16" alt=""/></span><span class="state-tag">Home Action</span></div>
+          <div class="state-col">
+            <div style="display:inline-flex;border:1px solid #1E293B;border-radius:8px;overflow:hidden;background:#070A11;">
+              <span style="width:44px;height:34px;display:flex;align-items:center;justify-content:center;color:#94A3B8;font-size:12px;">&#8212;</span>
+              <span style="width:44px;height:34px;display:flex;align-items:center;justify-content:center;background:#162033;color:#F8FAFC;font-size:11px;">&#9633;</span>
+              <span style="width:44px;height:34px;display:flex;align-items:center;justify-content:center;background:#DC2626;color:#FFFFFF;font-size:12px;">&#10005;</span>
+            </div>
+            <span class="state-tag">Min · Max Hover · Close Hover (#DC2626)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. INPUTS & SEARCH CAPSULES -->
+    <section id="inputs" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Browser Search Capsules, URL Bar, PIN Fields &amp; Popover Rows</h2>
+        <p>Full input anatomy for Exam Home search, Main Toolbar URL pill, CleanPillPasswordBoxStyle PIN inputs, and MenuRowButtonStyle popover rows.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-inputs-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Browser Input Capsules &amp; Popover Menu Controls</div>
+          <div class="frame-badge">MainPage.xaml &amp; LaunchPage.xaml</div>
+        </div>
+        <div class="sub-label">Exam Home Hero Search Capsule (620×50 · R=25) &amp; Toolbar URL Address Pill (40px · R=20)</div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:20px;max-width:640px;">
+          <div style="height:50px;background:#111827;border:1px solid #1E293B;border-radius:25px;padding:0 6px 0 20px;display:flex;align-items:center;justify-content:space-between;">
+            <span style="color:#64748B;font-size:14px;">&#128269;&nbsp;&nbsp;Search or enter an allowed URL</span>
+            <span style="height:38px;padding:0 22px;border-radius:19px;background:#0066FF;color:#FFF;font-size:13.5px;font-weight:600;display:flex;align-items:center;">Search</span>
+          </div>
+          <div style="height:40px;background:#111827;border:1.2px solid #3B82F6;border-radius:20px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#F8FAFC;">
+              <img src="./assets/icons/url-lock.svg" width="15" height="15" alt=""/>
+              <span>https://www.codechef.com/contests</span>
+            </div>
+            <span style="color:#94A3B8;font-size:13px;">&#8594;</span>
+          </div>
+        </div>
+
+        <div class="sub-label">CleanPillPasswordBoxStyle — Invigilator PIN &amp; Exit PIN States (44px · R=22)</div>
+        <div class="grid-3" style="margin-bottom:18px;">
+          <div>
+            <div style="height:44px;background:#111827;border:1px solid #1E293B;border-radius:22px;padding:0 18px;display:flex;align-items:center;color:#64748B;font-size:13.5px;">Enter 6-digit PIN</div>
+            <div class="state-tag" style="margin-top:6px;">Default (#1E293B)</div>
+          </div>
+          <div>
+            <div style="height:44px;background:#0D1320;border:1.5px solid #3B82F6;border-radius:22px;padding:0 14px 0 18px;display:flex;align-items:center;justify-content:space-between;color:#F8FAFC;font-size:14px;letter-spacing:0.15em;"><span>&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;</span><span style="color:#94A3B8;font-size:12px;">&#128065;</span></div>
+            <div class="state-tag" style="margin-top:6px;">Focused (#3B82F6 / #38BDF8)</div>
+          </div>
+          <div>
+            <div style="height:44px;background:#111827;border:1.5px solid #EF4444;border-radius:22px;padding:0 18px;display:flex;align-items:center;color:#F8FAFC;font-size:14px;letter-spacing:0.15em;">&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;</div>
+            <div style="font-size:11.5px;color:#FCA5A5;margin-top:5px;">&#9679; Incorrect PIN. Try again.</div>
+          </div>
+        </div>
+
+        <div class="sub-label">MenuRowButtonStyle Popover Rows &amp; Inline Wi-Fi Password Capsule</div>
+        <div class="grid-2">
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px;">
+            <div style="height:38px;border-radius:8px;background:#162033;padding:0 12px;display:flex;align-items:center;gap:10px;font-size:13px;color:#F8FAFC;">
+              <img src="./assets/icons/sign-out.svg" width="16" height="16" alt=""/>
+              <span>Sign out (Hover #162033)</span>
+            </div>
+            <div style="height:38px;border-radius:8px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#F8FAFC;">
+              <span style="display:flex;align-items:center;gap:10px;"><img src="./assets/icons/exit-power.svg" width="16" height="16" alt=""/>Exit assessment</span>
+              <span style="background:#251318;border:1px solid #5C1D24;color:#FCA5A5;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;">PIN</span>
+            </div>
+          </div>
+          <div style="background:#0E1525;border:1px solid #1E293B;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12px;font-weight:600;color:#E2E8F0;">KL-Campus-5G · Security key required</div>
+            <div style="display:flex;gap:8px;">
+              <div style="flex:1;height:36px;background:#111827;border:1px solid #3B82F6;border-radius:18px;padding:0 14px;display:flex;align-items:center;color:#94A3B8;font-size:12.5px;">&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;</div>
+              <span class="win-btn win-compact-pill" style="height:36px;background:#0066FF;border-color:#2563EB;color:#FFF;">Connect</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. NAVIGATION & CHROME -->
+    <section id="navigation" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Dual-WebView Attached Tab Strip, Toolbar &amp; Stepper Chrome</h2>
+        <p>Persistent 40px browser tab strip with 3 animated Wi-Fi perimeter sweep states, 3-dot onboarding stepper, and 5-segment diagnostic meter.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-navigation-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Browser Tab Strip Glows, 3-Dot Stepper &amp; 5-Segment Diagnostic Progress</div>
+          <div class="frame-badge">MainPage.xaml &amp; LaunchPage.xaml</div>
+        </div>
+        <div class="sub-label">Dual-WebView Attached Browser Tab Strip (40px · CornerRadius 12,12,0,0 · Chrome #070A11)</div>
+        <div style="background:#070A11;border:1px solid #1E293B;border-radius:10px;padding:6px 8px 0;display:flex;gap:6px;margin-bottom:20px;">
+          <div style="flex:1;height:34px;border-radius:12px 12px 0 0;background:#0B0F17;border:1px solid #1E293B;border-bottom:none;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;font-weight:600;color:#F8FAFC;">
+            <img src="./assets/Klyro_Logo.png" width="15" height="15" alt=""/>Assessment Home
+          </div>
+          <div class="wifi-tab-online" style="flex:1;height:34px;border-radius:12px 12px 0 0;border-bottom:none;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;font-weight:600;">
+            <img src="./assets/icons/wifi-signal-bars.svg" width="15" height="15" alt=""/>Campus Wi-Fi (Online)
+          </div>
+          <div class="wifi-tab-portal" style="flex:1;height:34px;border-radius:12px 12px 0 0;border-bottom:none;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;font-weight:600;">
+            <span>&#9679;</span>Portal Required
+          </div>
+          <div class="wifi-tab-offline" style="flex:1;height:34px;border-radius:12px 12px 0 0;border-bottom:none;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;font-weight:600;">
+            <span>&#9679;</span>Offline Alert
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:16px;">
+            <div class="sub-label" style="margin-bottom:12px;">3-Dot Onboarding Stepper (LaunchPage States 2, 3, 4)</div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;align-items:center;gap:12px;"><div style="display:flex;gap:6px;"><span style="width:20px;height:6px;border-radius:3px;background:#0066FF;"></span><span style="width:6px;height:6px;border-radius:3px;background:#334155;"></span><span style="width:6px;height:6px;border-radius:3px;background:#334155;"></span></div><span style="font-size:12px;color:#CBD5E1;">Step 1/3 Welcome</span></div>
+              <div style="display:flex;align-items:center;gap:12px;"><div style="display:flex;gap:6px;"><span style="width:6px;height:6px;border-radius:3px;background:#10B981;"></span><span style="width:20px;height:6px;border-radius:3px;background:#0066FF;"></span><span style="width:6px;height:6px;border-radius:3px;background:#334155;"></span></div><span style="font-size:12px;color:#CBD5E1;">Step 2/3 Account Setup</span></div>
+              <div style="display:flex;align-items:center;gap:12px;"><div style="display:flex;gap:6px;"><span style="width:6px;height:6px;border-radius:3px;background:#10B981;"></span><span style="width:6px;height:6px;border-radius:3px;background:#10B981;"></span><span style="width:20px;height:6px;border-radius:3px;background:#0066FF;"></span></div><span style="font-size:12px;color:#CBD5E1;">Step 3/3 Connected</span></div>
+            </div>
+          </div>
+          <div style="background:#0D1422;border:1px solid #1E293B;border-radius:12px;padding:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:12px;font-weight:600;color:#38BDF8;">&#9679; Running system diagnostics...</span>
+              <span class="font-mono-win" style="font-size:11.5px;color:#94A3B8;">3 of 5</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:14px;">
+              <div style="height:4px;border-radius:2px;background:#10B981;"></div>
+              <div style="height:4px;border-radius:2px;background:#10B981;"></div>
+              <div style="height:4px;border-radius:2px;background:#38BDF8;"></div>
+              <div style="height:4px;border-radius:2px;background:#1E293B;"></div>
+              <div style="height:4px;border-radius:2px;background:#1E293B;"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:600;color:#EF4444;">&#9679; Action required (Failed stop)</span>
+              <span class="font-mono-win" style="font-size:11.5px;color:#94A3B8;">2 of 5</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
+              <div style="height:4px;border-radius:2px;background:#10B981;"></div>
+              <div style="height:4px;border-radius:2px;background:#10B981;"></div>
+              <div style="height:4px;border-radius:2px;background:#EF4444;"></div>
+              <div style="height:4px;border-radius:2px;background:#1E293B;"></div>
+              <div style="height:4px;border-radius:2px;background:#1E293B;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. CARDS & PORTAL TILES -->
+    <section id="cards" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Surface Cards, Diagnostic Rows, Identity Cards &amp; Portal Tiles</h2>
+        <p>Core structural cards used in Onboarding confirmation, 5-step environment verification, Exam Home portals, and dynamic Wi-Fi lists.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-cards-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Candidate Identity Cards · Diagnostic Check Rows · Allowed Portal Tiles</div>
+          <div class="frame-badge">R=12 Cards · #1E293B Hairlines</div>
+        </div>
+        <div class="grid-2" style="margin-bottom:18px;">
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;padding:16px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="position:relative;width:52px;height:52px;border-radius:26px;background:linear-gradient(135deg,#38BDF8,#0066FF);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#FFF;">
+                PV
+                <span style="position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:10px;background:#FFF;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#4285F4;border:1px solid #0B0F17;">G</span>
+              </div>
+              <div>
+                <div style="font-size:14.5px;font-weight:600;color:#F8FAFC;">P. Venkata Sai</div>
+                <div style="font-size:12.5px;color:#94A3B8;">p.venkatsai333@gmail.com</div>
+              </div>
+            </div>
+            <span class="win-btn win-pill-chip">&#8644; Switch</span>
+          </div>
+
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:12px;overflow:hidden;">
+            <div style="background:#152036;border-left:3px solid #38BDF8;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #192336;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img src="./assets/Internet_Connection.png" width="22" height="22" alt=""/>
+                <div><div style="font-size:13px;font-weight:600;color:#F8FAFC;">Internet</div><div style="font-size:11.5px;color:#94A3B8;">Verifying external reachability...</div></div>
+              </div>
+              <span style="font-size:11.5px;font-weight:600;color:#38BDF8;">Checking</span>
+            </div>
+            <div style="background:#1E1115;border-left:3px solid #EF4444;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img src="./assets/Security_Status.png" width="22" height="22" alt=""/>
+                <div><div style="font-size:13px;font-weight:600;color:#F8FAFC;">Security</div><div style="font-size:11.5px;color:#FCA5A5;">Blocked process detected</div></div>
+              </div>
+              <span style="font-size:11.5px;font-weight:600;color:#EF4444;">Failed &times;</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sub-label">Allowed Portal Launchpad Tiles (168×104 · R=12)</div>
+            <div class="row-wrap">
+              <div style="width:168px;height:104px;background:#111827;border:1px solid #1E293B;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+                <div style="width:44px;height:44px;border-radius:10px;background:#1F1912;border:1px solid #3D2B14;display:flex;align-items:center;justify-content:center;font-size:20px;color:#F59E0B;">&#9733;</div>
+                <span style="font-size:13px;font-weight:600;color:#E2E8F0;">CodeChef</span>
+              </div>
+              <div style="width:168px;height:104px;background:#111827;border:1px solid #2B3F66;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+                <div style="width:44px;height:44px;border-radius:10px;background:#1C152B;border:1px solid #352554;display:flex;align-items:center;justify-content:center;font-size:18px;color:#B39DDB;">&#9776;</div>
+                <span style="font-size:13px;font-weight:600;color:#F8FAFC;">Google Forms (Hover)</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sub-label">Dynamic Wi-Fi Network Scan Rows (#0E1525)</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="background:#0E1525;border:1px solid #1E293B;border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">
+                <div><div style="font-size:13px;font-weight:600;color:#F8FAFC;">KL-University-5G</div><div style="font-size:11px;color:#64748B;">802.1X Enterprise · Saved</div></div>
+                <span class="win-btn win-compact-pill">Connect</span>
+              </div>
+              <div style="background:#0E1525;border:1px solid #2B3F66;border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">
+                <div><div style="font-size:13px;font-weight:600;color:#F8FAFC;">Exam-Hall-Guest (Hover)</div><div style="font-size:11px;color:#94A3B8;">WPA2-Personal · Signal 86%</div></div>
+                <span class="win-btn win-compact-pill" style="background:#0066FF;border-color:#2563EB;color:#FFF;">Connect</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. LATENCY & STATUS BADGES -->
+    <section id="badges" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Browser Network Latency Pills &amp; Security Badges</h2>
+        <p>5-state telemetry color coding comparing Main Toolbar chips vs Wi-Fi Signal Popover pills, Campus Verified badge, and PIN exit indicator.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-badges-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Latency Threshold Pills (Toolbar &amp; Popover) + Security Status Chips</div>
+          <div class="frame-badge">MainPage.xaml.cs · 5 Thresholds</div>
+        </div>
+        <div class="sub-label">Main Toolbar Latency Pill States (38px Height · R=19)</div>
+        <div class="row-wrap" style="margin-bottom:18px;">
+          <span style="height:36px;padding:0 14px;border-radius:18px;background:#0A2E1A;border:1px solid #14532D;color:#10B981;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;"><span>&#9679;</span><span>92% &middot; 24 ms</span></span>
+          <span style="height:36px;padding:0 14px;border-radius:18px;background:#1A1504;border:1px solid #42300A;color:#D97706;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;"><span>&#9679;</span><span>68% &middot; 145 ms</span></span>
+          <span style="height:36px;padding:0 14px;border-radius:18px;background:#1A0F04;border:1px solid #431A07;color:#EA580C;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;"><span>&#9679;</span><span>41% &middot; 320 ms</span></span>
+          <span style="height:36px;padding:0 14px;border-radius:18px;background:#0C1F38;border:1px solid #1E3A5F;color:#38BDF8;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;"><span>&#9679;</span><span>Login needed</span></span>
+          <span style="height:36px;padding:0 14px;border-radius:18px;background:#251318;border:1px solid #7F1D1D;color:#EF4444;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;"><span>&#9679;</span><span>Offline</span></span>
+        </div>
+
+        <div class="sub-label">Wi-Fi Popover Latency Chips + Security &amp; Campus System Badges</div>
+        <div class="row-wrap">
+          <span style="padding:4px 10px;border-radius:7px;background:#062E16;border:1px solid #14532D;color:#10B981;font-size:11.5px;font-weight:600;">Optimal &middot; 24 ms</span>
+          <span style="padding:4px 10px;border-radius:7px;background:#261A08;border:1px solid #52370D;color:#F59E0B;font-size:11.5px;font-weight:600;">Moderate &middot; 145 ms</span>
+          <span style="padding:4px 10px;border-radius:7px;background:#291308;border:1px solid #5A2D10;color:#FB923C;font-size:11.5px;font-weight:600;">High &middot; 320 ms</span>
+          <span style="padding:4px 10px;border-radius:7px;background:#062E16;border:1px solid #14532D;color:#10B981;font-size:11.5px;font-weight:600;">&#10003; Campus Verified</span>
+          <span style="padding:4px 10px;border-radius:7px;background:#251318;border:1px solid #5C1D24;color:#FCA5A5;font-size:11px;font-weight:700;">PIN REQUIRED</span>
+          <span style="padding:4px 10px;border-radius:7px;background:#111827;border:1px solid #1E293B;color:#94A3B8;font-size:11px;font-weight:500;">&#9679; Fullscreen Lockdown Active</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. MODALS & OVERLAYS -->
+    <section id="modals" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Centered Lockout Modals, Incident Cards &amp; Zero-Loss Recovery Banners</h2>
+        <p>400px modal overlays rendered above #D9050810 backdrop scrims to handle blocked navigation, security restrictions, and invigilator exit authorization.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-modals-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">Lockout Modals · Incident Cards · Recovery Preservation Banners</div>
+          <div class="frame-badge">MainPage.xaml &amp; LaunchPage.xaml</div>
+        </div>
+        <div class="grid-2">
+          <div style="background:#111827;border:1px solid #1E293B;border-radius:16px;padding:26px;display:flex;flex-direction:column;align-items:center;text-align:center;">
+            <div style="width:48px;height:48px;border-radius:24px;background:#251318;border:1px solid #7F1D1D;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
+              <img src="./assets/icons/shield-lock-blocked.svg" width="22" height="22" alt=""/>
+            </div>
+            <div style="font-size:17px;font-weight:700;color:#F8FAFC;margin-bottom:6px;">Website blocked</div>
+            <div style="font-size:13px;color:#94A3B8;margin-bottom:18px;">This website is not permitted during your assessment.</div>
+            <span class="win-btn win-pill-primary" style="height:40px;border-radius:20px;padding:0 28px;">Go back</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div style="background:#1F1014;border:1px solid #5C1D24;border-radius:12px;padding:14px 16px;">
+              <div style="font-size:12.5px;font-weight:700;color:#FCA5A5;margin-bottom:4px;">Security Restriction Enforced</div>
+              <div style="font-size:12px;color:#E2E8F0;">Active remote desktop session detected (remoting_desktop.exe).</div>
+              <div class="font-mono-win" style="font-size:11px;color:#94A3B8;margin-top:4px;">Incident Reference: INC-8941</div>
+            </div>
+            <div style="background:#0F1F3A;border:1px solid #1E3A5F;border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;">
+              <img src="./assets/icons/proctor-shield-key.svg" width="20" height="20" alt=""/>
+              <div style="font-size:12px;color:#E2E8F0;">Your code editor state, unsubmitted progress, and timer state have been safely preserved.</div>
+            </div>
+            <div style="background:#1F1014;border:1px solid #5C1D24;border-radius:12px;padding:12px 16px;">
+              <div style="font-size:12.5px;font-weight:700;color:#FCA5A5;margin-bottom:4px;">&#9679; Connection unavailable (Screen 3)</div>
+              <div style="font-size:11.5px;color:#CBD5E1;margin-bottom:10px;">Unable to reach Google sign-in. Open Campus Wi-Fi or verify Offline PIN.</div>
+              <div class="row-wrap" style="gap:8px;">
+                <span class="win-btn win-compact-pill" style="background:#0066FF;border-color:#2563EB;color:#FFF;">Try Again</span>
+                <span class="win-btn win-compact-pill">Campus Wi-Fi</span>
+                <span style="font-size:11.5px;color:#94A3B8;">Offline PIN</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12. ICONOGRAPHY & ASSETS -->
+    <section id="icons" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Browser 3D Isometric Iconography &amp; 24×24 Vector SVG Suite</h2>
+        <p>All 9 isometric glass PNG icons inside Klyro.App/Assets/ plus all 11 vector SVGs inside Assets/Icons/ and Hero artwork backdrops.</p>
+      </div>
+      <div class="capture-frame" data-capture="comp-icons-browser">
+        <div class="frame-title-row">
+          <div class="frame-title">9 Isometric 3D Browser Icons · 11 Vector SVGs · 3 Hero Artwork Backdrops</div>
+          <div class="frame-badge">./assets/ &amp; ./assets/icons/</div>
+        </div>
+        <div class="sub-label">9 Isometric 3D Glass Icon Tiles (24–30px Inside 50px #111827 Container)</div>
+        <div class="row-wrap" style="gap:10px;margin-bottom:20px;justify-content:space-between;">
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Klyro_Logo.png" width="32" height="32" alt=""/></div><span class="state-tag">Klyro_Logo</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Secure_Environment.png" width="28" height="28" alt=""/></div><span class="state-tag">Secure_Environment</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/distraction_free.png" width="28" height="28" alt=""/></div><span class="state-tag">distraction_free</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Trusted_Instructions.png" width="28" height="28" alt=""/></div><span class="state-tag">Trusted_Instructions</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Account_Verification.png" width="28" height="28" alt=""/></div><span class="state-tag">Account_Verification</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Network_Check.png" width="28" height="28" alt=""/></div><span class="state-tag">Network_Check</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Internet_Connection.png" width="28" height="28" alt=""/></div><span class="state-tag">Internet_Connection</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Assessment_Service.png" width="28" height="28" alt=""/></div><span class="state-tag">Assessment_Service</span></div>
+          <div class="state-col"><div style="width:50px;height:50px;border-radius:12px;background:#111827;border:1px solid #1E293B;display:flex;align-items:center;justify-content:center;"><img src="./assets/Security_Status.png" width="28" height="28" alt=""/></div><span class="state-tag">Security_Status</span></div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sub-label">11 Custom Vector SVG Glyphs (24×24 ViewBox · 1.75–1.85px Stroke)</div>
+            <div class="row-wrap" style="gap:14px;background:#111827;border:1px solid #1E293B;border-radius:12px;padding:12px 16px;">
+              <img src="./assets/icons/nav-back.svg" width="22" height="22" title="nav-back" alt=""/>
+              <img src="./assets/icons/nav-forward.svg" width="22" height="22" title="nav-forward" alt=""/>
+              <img src="./assets/icons/nav-refresh.svg" width="22" height="22" title="nav-refresh" alt=""/>
+              <img src="./assets/icons/nav-home.svg" width="22" height="22" title="nav-home" alt=""/>
+              <img src="./assets/icons/url-lock.svg" width="22" height="22" title="url-lock" alt=""/>
+              <img src="./assets/icons/wifi-signal-bars.svg" width="22" height="22" title="wifi-signal-bars" alt=""/>
+              <img src="./assets/icons/chevron-down.svg" width="22" height="22" title="chevron-down" alt=""/>
+              <img src="./assets/icons/proctor-shield-key.svg" width="22" height="22" title="proctor-shield-key" alt=""/>
+              <img src="./assets/icons/shield-lock-blocked.svg" width="22" height="22" title="shield-lock-blocked" alt=""/>
+              <img src="./assets/icons/sign-out.svg" width="22" height="22" title="sign-out" alt=""/>
+              <img src="./assets/icons/exit-power.svg" width="22" height="22" title="exit-power" alt=""/>
+            </div>
+          </div>
+          <div>
+            <div class="sub-label">LeftHeroPanel Key Artworks (LaunchPage Screens 1–7)</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <div class="state-col"><img src="./assets/StartUp_Screen_Bg.png" style="width:100%;height:48px;object-fit:cover;border-radius:8px;border:1px solid #1E293B;" alt=""/><span class="state-tag">StartUp_Screen_Bg</span></div>
+              <div class="state-col"><img src="./assets/Google_Signin_Screen.png" style="width:100%;height:48px;object-fit:cover;border-radius:8px;border:1px solid #1E293B;" alt=""/><span class="state-tag">Google_Signin</span></div>
+              <div class="state-col"><img src="./assets/Test_Screen_Bg.png" style="width:100%;height:48px;object-fit:cover;border-radius:8px;border:1px solid #1E293B;" alt=""/><span class="state-tag">Test_Screen_Bg</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13. ANALYZED BROWSER SCREENS -->
+    <section id="screens-onboarding" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Analyzed Browser Screens — Launch &amp; Onboarding (States 1–7)</h2>
+        <p>All 12 live captures rendered directly from <code>Klyro.App.exe</code>.</p>
+      </div>
+      <div class="screen-grid">
+        <div class="screen-card"><img src="./screenshots/screens/app-screen1-startup.png" alt="Screen 1 Startup"/><div class="screen-card-meta"><div class="screen-card-title">Screen 01: Startup &amp; Diagnostic Pipeline</div><div class="screen-card-desc">46/54 split canvas, Klyro wordmark gradient, 6px progress capsule, 4-icon trust dock.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen2-welcome.png" alt="Screen 2 Welcome"/><div class="screen-card-meta"><div class="screen-card-title">Screen 02: First-Time Welcome (Step 1/3)</div><div class="screen-card-desc">3-dot stepper, 3 interactive 3D feature tiles, 46px Primary Pill CTA.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen3-account-setup.png" alt="Screen 3 Google"/><div class="screen-card-meta"><div class="screen-card-title">Screen 03: Account Setup (Step 2/3)</div><div class="screen-card-desc">Google artwork swap + crisp #FFFFFF Google Sign-In pill CTA.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen3-error-card.png" alt="Screen 3 Error"/><div class="screen-card-meta"><div class="screen-card-title">Screen 03b: Connection Unavailable Recovery</div><div class="screen-card-desc">#1F1014 inline card exposing Try Again, Campus Wi-Fi, and Offline PIN.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen3-invigilator-modal.png" alt="Screen 3 Invigilator"/><div class="screen-card-meta"><div class="screen-card-title">Screen 03c: Invigilator Offline Bypass Modal</div><div class="screen-card-desc">400px modal over #D9050810 scrim with 44px PIN pill input.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen3-network-fallback.png" alt="Screen 3 Network Fallback"/><div class="screen-card-meta"><div class="screen-card-title">Screen 03d: Campus Wi-Fi Portal Fallback</div><div class="screen-card-desc">Self-contained 6-card Wi-Fi &amp; captive portal fallback sheet.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen4-account-connected.png" alt="Screen 4 Connected"/><div class="screen-card-meta"><div class="screen-card-title">Screen 04: Signed-In Photo Confirmation (Step 3/3)</div><div class="screen-card-desc">Candidate Identity Card with Google profile photo, G badge, green check.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen4-initials-fallback.png" alt="Screen 4 Initials"/><div class="screen-card-meta"><div class="screen-card-title">Screen 04b: Deterministic Initials Avatar</div><div class="screen-card-desc">52×52 AvatarGradientBrush (#38BDF8 &rarr; #0066FF) offline fallback.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen5-prepare.png" alt="Screen 5 Prepare"/><div class="screen-card-meta"><div class="screen-card-title">Screen 05: Prepare Your Environment</div><div class="screen-card-desc">Returning-user entry with Switch accent chip and 5-check preview dock.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen6-verifying.png" alt="Screen 6 Verifying"/><div class="screen-card-meta"><div class="screen-card-title">Screen 06: Verifying Environment (3 of 5)</div><div class="screen-card-desc">Unified diagnostic card with 5-segment progress bar &amp; #38BDF8 left accent row.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen6-failed.png" alt="Screen 6 Failed"/><div class="screen-card-meta"><div class="screen-card-title">Screen 06b: Verification Incomplete</div><div class="screen-card-desc">#1E1115 row highlight + #EF4444 stripe + remediation box + Back/Try Again.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-screen7-remote-access.png" alt="Screen 7 Remote Access"/><div class="screen-card-meta"><div class="screen-card-title">Screen 07: Remote Access Detected</div><div class="screen-card-desc">Red shield warning veil + self-remediation guide + Check Again / Exit.</div></div></div>
+      </div>
+    </section>
+
+    <section id="screens-shell" class="ds-section">
+      <div class="ds-section-head">
+        <h2>Analyzed Browser Screens — Assessment Browser Shell (MainPage)</h2>
+        <p>Live rendered Dual-WebView chrome, Home portal launchpad, anchored popovers, and lockdown modals from <code>Klyro.App.exe</code>.</p>
+      </div>
+      <div class="screen-grid">
+        <div class="screen-card"><img src="./screenshots/screens/app-main-home.png" alt="Main Home"/><div class="screen-card-meta"><div class="screen-card-title">Assessment Home &amp; Dual-Tab Chrome</div><div class="screen-card-desc">40px tab strip with emerald Wi-Fi glow, 56px toolbar, ambient halo, 620px Search, CodeChef &amp; Google Forms tiles.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-main-wifi.png" alt="Main Wi-Fi"/><div class="screen-card-meta"><div class="screen-card-title">Wi-Fi Signal &amp; Network Switcher Popover</div><div class="screen-card-desc">372px popover with active SSID card, emerald ping chip (92% · 24 ms) &amp; dynamic scan list.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-main-profile.png" alt="Main Profile"/><div class="screen-card-meta"><div class="screen-card-title">Candidate Profile Popover</div><div class="screen-card-desc">276px identity menu with 40×40 avatar, Sign out, and Exit assessment (PIN badge).</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-main-blocked.png" alt="Main Blocked"/><div class="screen-card-meta"><div class="screen-card-title">Website Blocked Overlay</div><div class="screen-card-desc">400px Midnight modal with #251318 shield-lock emblem and Go back pill CTA.</div></div></div>
+        <div class="screen-card"><img src="./screenshots/screens/app-main-pin.png" alt="Main PIN"/><div class="screen-card-meta"><div class="screen-card-title">Invigilator Exit PIN Authorization Modal</div><div class="screen-card-desc">Dual-path exit gate supporting rotating offline PIN or instant remote clearance.</div></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const NEUTRALS = [
+    {
+      name: 'Midnight Navy-Slate (Primary Browser Foundation)',
+      desc: 'Complete 50–990 scale covering every text shade, border hairline, elevated layer, canvas, chrome & modal scrim in Klyro.App',
+      stops: [
+        ['50',  '#F8FAFC', 'TextPrimaryBrush (Direct)', true],
+        ['100', '#F1F5F9', 'Google Hover / Menu Ink (Direct)', true],
+        ['200', '#E2E8F0', 'Secondary CTA & Chip FG (Direct)', true],
+        ['300', '#CBD5E1', 'Toolbar Icons & Tab FG (Direct)', true],
+        ['400', '#94A3B8', 'TextSecondaryBrush (Direct)', true],
+        ['500', '#64748B', 'TextMutedBrush (Direct)', true],
+        ['600', '#475569', 'Bullet Dots / Dimmed FG (Direct)', true],
+        ['700', '#334155', 'Waiting Dot / Pressed Rim (Direct)', true],
+        ['750', '#2B3F66', 'HoverBorderBrush (Direct)', true],
+        ['800', '#253554', 'Chip & Modal Tile Border (Direct)', true],
+        ['825', '#202C42', 'Step Bullet Badge BG (Direct)', true],
+        ['850', '#1E293B', 'HairlineBorderBrush (Direct)', true],
+        ['860', '#192336', 'Preflight Row Hairline (Direct)', true],
+        ['875', '#162033', 'ElevatedSurfaceBrush (Direct)', true],
+        ['890', '#131C2E', 'Restriction Header / Scan Press (Direct)', true],
+        ['900', '#111827', 'Card / Popover / URL / Search (Direct)', true],
+        ['915', '#0E1525', 'Wi-Fi Scan Row Normal (Direct)', true],
+        ['925', '#0D1422', 'HeaderSurfaceBrush (Direct)', true],
+        ['950', '#0B0F17', 'CanvasBgBrush / Toolbar (Direct)', true],
+        ['975', '#070A11', 'ChromeStripBrush Tabs (Direct)', true],
+        ['990', '#050810', 'Scrim Base #D9/#CC (Direct)', true]
+      ]
+    }
+  ];
+
+  const BRAND_SEMANTIC = [
+    {
+      name: 'Royal Cobalt (Primary Action & Focus Borders — 50–950)',
+      desc: 'Primary pill CTAs, stepper indicator pills, focused URL/PIN outlines, active check fill & code preservation banner',
+      stops: [
+        ['50',  '#EFF6FF', 'Cobalt 50 Lightest Tint', false],
+        ['100', '#DBEAFE', 'Cobalt 100 Soft Wash', false],
+        ['200', '#BFDBFE', 'Cobalt 200 Subtle Rim', false],
+        ['300', '#93C5FD', 'Proctor Key Pale Stroke', true],
+        ['400', '#3B82F6', 'URL/PIN/Search Focus Border', true],
+        ['500', '#1A75FF', 'PrimaryHoverBrush (Direct)', true],
+        ['600', '#0066FF', 'PrimaryActionBrush (Direct)', true],
+        ['700', '#0052CC', 'PrimaryPressedBrush (Direct)', true],
+        ['750', '#2563EB', 'Primary Pill 1px Rim (Direct)', true],
+        ['800', '#1D4ED8', 'Primary Pressed Rim (Direct)', true],
+        ['850', '#152036', 'Active Check Row Fill (Direct)', true],
+        ['900', '#1E3A5F', 'Code Recovery Banner Rim (Direct)', true],
+        ['950', '#0F1F3A', 'Code Recovery Banner BG (Direct)', true]
+      ]
+    },
+    {
+      name: 'Electric Sky / Cyan (Focus, Wordmark & Captive Portal — 50–950)',
+      desc: 'Klyro wordmark gradient start, keyboard focus ring, Screen 6 active left stripe & Captive Portal Wi-Fi tab',
+      stops: [
+        ['50',  '#F0F9FF', 'Sky 50 Lightest Tint', false],
+        ['100', '#E0F2FE', 'Sky 100 Soft Wash', false],
+        ['200', '#BAE6FD', 'Sky 200 Specular Glint', false],
+        ['250', '#7DD3FC', 'Portal Halo Peak Stop (Direct)', true],
+        ['300', '#5DCBFA', 'Wordmark Start Stop (Direct)', true],
+        ['400', '#38BDF8', 'FocusAccent / Active Stripe (Direct)', true],
+        ['500', '#1075FE', 'Home Ambient Center Glow (Direct)', true],
+        ['600', '#0284C7', 'Portal Core Sweep Base (Direct)', true],
+        ['700', '#0369A1', 'Sky 700 Deep Accent', false],
+        ['800', '#075985', 'Sky 800 Deep Border', false],
+        ['900', '#0C1F38', 'Portal Login Chip BG (Direct)', true],
+        ['950', '#0C1A2B', 'Portal Wi-Fi Tab BG (Direct)', true]
+      ]
+    },
+    {
+      name: 'Ready Emerald (Passed Diagnostics, Verified Auth & Online Wi-Fi — 50–950)',
+      desc: 'Passed verification rows, verified Google CTA, optimal <80ms latency badges & animated green Wi-Fi tab perimeter',
+      stops: [
+        ['50',  '#ECFDF5', 'Verified Google CTA BG (Direct)', true],
+        ['100', '#D1FAE5', 'Emerald 100 Soft Wash', false],
+        ['200', '#A7F3D0', 'Emerald 200 Bright Tint', false],
+        ['250', '#86EFAC', 'Online Halo Peak Stop (Direct)', true],
+        ['300', '#6EE7B7', 'Emerald 300 Mint Highlight', false],
+        ['400', '#34D399', 'Online Mid Sweep Stop (Direct)', true],
+        ['500', '#10B981', 'ReadyEmeraldBrush (Direct)', true],
+        ['600', '#059669', 'Emerald 600 Deep Hover', false],
+        ['700', '#047857', 'Emerald 700 Deep Stroke', false],
+        ['800', '#065F46', 'Verified Google CTA FG (Direct)', true],
+        ['850', '#14532D', 'Optimal Chip 1px Rim (Direct)', true],
+        ['900', '#064E3B', 'Online Halo Dark Base (Direct)', true],
+        ['925', '#0A2E1A', 'Toolbar Ping Chip BG (Direct)', true],
+        ['940', '#0A1819', 'Connected Wi-Fi Tab BG (Direct)', true],
+        ['950', '#062E16', 'Popover Ping & Campus BG (Direct)', true]
+      ]
+    },
+    {
+      name: 'Amber & Orange (Latency Warning Thresholds — 50–950)',
+      desc: 'Moderate (80–249ms) and High (>=250ms) network ping pills on both Main Toolbar and Wi-Fi Popover',
+      stops: [
+        ['50',  '#FFFBEB', 'Amber 50 Lightest Tint', false],
+        ['100', '#FEF3C7', 'Amber 100 Soft Wash', false],
+        ['200', '#FDE68A', 'Amber 200 Warm Highlight', false],
+        ['300', '#FCD34D', 'CodeChef Hat Highlight (Direct)', true],
+        ['400', '#FB923C', 'High Latency Popover FG (Direct)', true],
+        ['500', '#F59E0B', 'Moderate Popover / Chef FG (Direct)', true],
+        ['600', '#D97706', 'Toolbar Moderate Ping FG (Direct)', true],
+        ['700', '#B45309', 'Amber 700 Deep Stroke', false],
+        ['800', '#EA580C', 'Toolbar High Latency FG (Direct)', true],
+        ['850', '#52370D', 'Popover Moderate Rim (Direct)', true],
+        ['900', '#42300A', 'Toolbar Moderate Rim (Direct)', true],
+        ['925', '#261A08', 'Popover Moderate BG (Direct)', true],
+        ['950', '#1A1504', 'Toolbar Moderate BG (Direct)', true]
+      ]
+    },
+    {
+      name: 'Crimson Coral (Blocked URL, Security Restriction, Offline & Exit — 50–950)',
+      desc: 'Failed checks, Website Blocked shield, Security Restriction boxes, Offline Wi-Fi tab & destructive Exit Pill CTA',
+      stops: [
+        ['50',  '#FEF2F2', 'Crimson 50 Lightest Tint', false],
+        ['100', '#FEE2E2', 'Crimson 100 Soft Wash', false],
+        ['200', '#FECACA', 'Crimson 200 Soft Rim', false],
+        ['300', '#FCA5A5', 'Error Title / PIN Badge FG (Direct)', true],
+        ['400', '#F87171', 'Danger Hover Border (Direct)', true],
+        ['500', '#EF4444', 'DangerCoralBrush (Direct)', true],
+        ['600', '#DC2626', 'Danger CTA & X Hover BG (Direct)', true],
+        ['700', '#B91C1C', 'Danger Press & Offline Core (Direct)', true],
+        ['800', '#7F1D1D', 'Offline Chip & Shield Rim (Direct)', true],
+        ['850', '#5C1D24', 'Error Card & PIN Rim (Direct)', true],
+        ['900', '#381419', 'Restriction Shield BG (Direct)', true],
+        ['925', '#251318', 'Blocked Shield & PIN BG (Direct)', true],
+        ['940', '#1E1115', 'Failed Check Row BG (Direct)', true],
+        ['950', '#1F1014', 'Error Card / Offline Tab BG (Direct)', true]
+      ]
+    },
+    {
+      name: 'Partner & Exam Home Allowed Portal Identity Tokens',
+      desc: 'Google Sign-In multi-color brand vector and Exam Home portal quick-launch cards',
+      stops: [
+        ['G-Blue',   '#4285F4', 'Google Sign-In Blue', true],
+        ['G-Green',  '#34A853', 'Google Sign-In Green', true],
+        ['G-Yellow', '#FBBC05', 'Google Sign-In Yellow', true],
+        ['G-Red',    '#EA4335', 'Google Sign-In Red', true],
+        ['G-Ink',    '#0F172A', 'Google Pill Label Ink', true],
+        ['Forms FG', '#7E57C2', 'Google Forms Violet Icon', true],
+        ['Forms BG', '#1C152B', 'Google Forms Badge Fill', true],
+        ['Forms Rim','#352554', 'Google Forms Badge Rim', true],
+        ['Chef BG',  '#1F1912', 'CodeChef Badge Fill', true],
+        ['Chef Rim', '#3D2B14', 'CodeChef Badge Rim', true]
+      ]
+    }
+  ];
+
+  function luminance(hex) {
+    const clean = hex.replace('#','');
+    const r = parseInt(clean.slice(0,2),16)/255;
+    const g = parseInt(clean.slice(2,4),16)/255;
+    const b = parseInt(clean.slice(4,6),16)/255;
+    return 0.2126*r + 0.7152*g + 0.0722*b;
+  }
+
+  function renderPalette(mountId, families) {
+    const mount = document.getElementById(mountId);
+    mount.innerHTML = families.map(fam => `
+      <div class="palette-family">
+        <div class="palette-family-head">
+          <div class="palette-family-name">${fam.name}</div>
+          <div class="palette-family-desc">${fam.desc}</div>
+        </div>
+        <div class="swatch-row">
+          ${fam.stops.map(([step, hex, role, isDirect]) => {
+            const txtColor = luminance(hex) > 0.56 ? '#0B0F17' : '#F8FAFC';
+            return `
+              <div class="swatch">
+                <div class="swatch-color" style="background:${hex};color:${txtColor};">${hex}</div>
+                <div class="swatch-meta">
+                  <div class="swatch-step">
+                    <span>${step}</span>
+                    <span class="swatch-tag ${isDirect ? '' : 'scale'}">${isDirect ? 'XAML' : 'Scale'}</span>
+                  </div>
+                  <div class="swatch-hex">${hex}</div>
+                  <div class="swatch-role">${role}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  renderPalette('neutrals-mount', NEUTRALS);
+  renderPalette('semantic-mount', BRAND_SEMANTIC);
+</script>
+</body>
+</html>

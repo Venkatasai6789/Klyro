@@ -73,21 +73,33 @@ public static class ProfileAvatarLoader
         string cacheFile = Path.Combine(cacheDir, GoogleAuthHelpers.ComputeAvatarCacheFileName(trimmed));
 
         // 1. Fast path: return cached local image bytes (works instantaneously offline)
-        try
-        {
-            if (File.Exists(cacheFile))
+        string? upgradedUrl = GoogleAuthHelpers.UpgradeGoogleAvatarUrl(trimmed, 192);
+        string[] cachePathsToCheck = !string.IsNullOrWhiteSpace(upgradedUrl) &&
+                                     !string.Equals(upgradedUrl, trimmed, StringComparison.Ordinal)
+            ? new[]
             {
-                byte[] cached = await File.ReadAllBytesAsync(cacheFile, ct);
-                if (cached.Length >= 64)
+                cacheFile,
+                Path.Combine(cacheDir, GoogleAuthHelpers.ComputeAvatarCacheFileName(upgradedUrl))
+            }
+            : new[] { cacheFile };
+
+        foreach (string existingCacheFile in cachePathsToCheck)
+        {
+            try
+            {
+                if (File.Exists(existingCacheFile))
                 {
-                    return cached;
+                    byte[] cached = await File.ReadAllBytesAsync(existingCacheFile, ct);
+                    if (cached.Length >= 64)
+                    {
+                        return cached;
+                    }
                 }
             }
+            catch { }
         }
-        catch { }
 
         // 2. Network fetch: try upgraded HiDPI resolution first, then fall back to original URL
-        string? upgradedUrl = GoogleAuthHelpers.UpgradeGoogleAvatarUrl(trimmed, 192);
         string[] candidates = !string.IsNullOrWhiteSpace(upgradedUrl) &&
                               !string.Equals(upgradedUrl, trimmed, StringComparison.Ordinal)
             ? new[] { upgradedUrl, trimmed }
@@ -109,16 +121,7 @@ public static class ProfileAvatarLoader
                     continue;
                 }
 
-                // Atomically persist to local cache
-                try
-                {
-                    Directory.CreateDirectory(cacheDir);
-                    string tmpPath = cacheFile + ".tmp";
-                    await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-                    File.Move(tmpPath, cacheFile, overwrite: true);
-                }
-                catch { }
-
+                await TrySaveCachedAvatarBytesAsync(trimmed, bytes, ct);
                 return bytes;
             }
             catch (OperationCanceledException)
@@ -130,6 +133,160 @@ public static class ProfileAvatarLoader
                 // Try next candidate URL
             }
         }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Atomically persists verified avatar bytes in the local AvatarCache keyed by URL or email key.
+    /// </summary>
+    public static async Task TrySaveCachedAvatarBytesAsync(string? cacheKeyOrUrl, byte[]? imageBytes, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(cacheKeyOrUrl) || imageBytes == null || imageBytes.Length < 64 || imageBytes.Length > 16 * 1024 * 1024)
+        {
+            return;
+        }
+
+        try
+        {
+            string cacheDir = GetCacheDirectory();
+            string cacheFile = Path.Combine(cacheDir, GoogleAuthHelpers.ComputeAvatarCacheFileName(cacheKeyOrUrl.Trim()));
+            Directory.CreateDirectory(cacheDir);
+            string tmpPath = cacheFile + ".tmp";
+            await File.WriteAllBytesAsync(tmpPath, imageBytes, ct);
+            File.Move(tmpPath, cacheFile, overwrite: true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Saves authenticated avatar bytes under both the profile photo URL (when present) and an
+    /// email-scoped fallback key so subsequent screens render offline without re-fetching.
+    /// </summary>
+    public static async Task TrySaveAvatarForUserAsync(string? photoUrl, string? email, byte[]? imageBytes, CancellationToken ct = default)
+    {
+        if (imageBytes == null || imageBytes.Length < 64)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(photoUrl))
+        {
+            await TrySaveCachedAvatarBytesAsync(photoUrl, imageBytes, ct);
+        }
+
+        string? emailKey = BuildEmailCacheKey(email);
+        if (!string.IsNullOrWhiteSpace(emailKey))
+        {
+            await TrySaveCachedAvatarBytesAsync(emailKey, imageBytes, ct);
+        }
+    }
+
+    /// <summary>
+    /// Loads a user's avatar image bytes cleanly using:
+    /// 1) photoUrl / cached disk bytes, 2) matched Chrome profile PhotoUrl/local picture, and
+    /// 3) email-scoped WebView2-extracted cache.
+    /// </summary>
+    public static async Task<byte[]?> LoadBytesForUserAsync(
+        string? photoUrl,
+        string? email,
+        CancellationToken ct = default)
+    {
+        // Try primary photoUrl (memory/disk cache or HTTPS download)
+        byte[]? bytes = await LoadAvatarBytesAsync(photoUrl, ct);
+
+        ChromeGoogleProfileMetadata? chromeMeta = null;
+        if (bytes == null && !ct.IsCancellationRequested && GoogleIdentityValidator.IsValidGoogleEmail(email))
+        {
+            chromeMeta = await Task.Run(() => ChromeProfileMetadataReader.FindMetadataByEmail(email), ct);
+
+            if (!string.IsNullOrWhiteSpace(chromeMeta?.PhotoUrl) &&
+                !string.Equals(chromeMeta.PhotoUrl, photoUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                bytes = await LoadAvatarBytesAsync(chromeMeta.PhotoUrl, ct);
+            }
+        }
+
+        if (bytes == null && !ct.IsCancellationRequested)
+        {
+            string? emailKey = BuildEmailCacheKey(email);
+            if (!string.IsNullOrWhiteSpace(emailKey))
+            {
+                bytes = await TryReadCachedBytesByKeyAsync(emailKey, ct);
+            }
+        }
+
+        if (bytes == null && !ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(chromeMeta?.LocalPictureFilePath))
+        {
+            try
+            {
+                var info = new FileInfo(chromeMeta.LocalPictureFilePath);
+                if (info.Exists && (info.Attributes & FileAttributes.ReparsePoint) == 0 && info.Length >= 64 && info.Length <= 16 * 1024 * 1024)
+                {
+                    bytes = await File.ReadAllBytesAsync(chromeMeta.LocalPictureFilePath, ct);
+                }
+            }
+            catch { }
+        }
+
+        if (bytes == null || ct.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        await TrySaveAvatarForUserAsync(photoUrl ?? chromeMeta?.PhotoUrl, email, bytes, ct);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Loads a user's avatar BitmapImage reliably on the UI thread using <see cref="LoadBytesForUserAsync"/>.
+    /// Returns null cleanly so callers fall back to initials.
+    /// </summary>
+    public static async Task<BitmapImage?> LoadForUserAsync(
+        string? photoUrl,
+        string? email,
+        int decodePixelWidth = 128,
+        CancellationToken ct = default)
+    {
+        byte[]? bytes = await LoadBytesForUserAsync(photoUrl, email, ct);
+        if (bytes == null || ct.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        return await CreateBitmapImageAsync(bytes, decodePixelWidth);
+    }
+
+    private static string? BuildEmailCacheKey(string? email)
+    {
+        return GoogleIdentityValidator.IsValidGoogleEmail(email)
+            ? $"email://{email!.Trim().ToLowerInvariant()}"
+            : null;
+    }
+
+    private static async Task<byte[]?> TryReadCachedBytesByKeyAsync(string cacheKey, CancellationToken ct)
+    {
+        try
+        {
+            string cacheFile = Path.Combine(GetCacheDirectory(), GoogleAuthHelpers.ComputeAvatarCacheFileName(cacheKey));
+            if (File.Exists(cacheFile))
+            {
+                byte[] cached = await File.ReadAllBytesAsync(cacheFile, ct);
+                if (cached.Length >= 64)
+                {
+                    return cached;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch { }
 
         return null;
     }
