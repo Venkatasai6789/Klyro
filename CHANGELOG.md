@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-14
+
+### Added
+- **Adaptive System / Light / Dark Theme Architecture**:
+  - Added `ThemePreferenceService` (`src/Klyro.App/Services/ThemePreferenceService.cs`) and `KlyroThemeManager` (`src/Klyro.App/Services/KlyroThemeManager.cs`), defaulting cleanly to **System** appearance to match the Windows OS Light/Dark preference on first launch.
+  - Added a segmented **System / Light / Dark** appearance selector in first-flight onboarding (`LaunchPage`), persisted locally in `theme_preference.json` and synchronized dynamically with `UISettings` OS theme changes.
+  - Added CLI theme overrides: `--theme <system|light|dark>`, `--theme=<mode>`, `--theme-light`, `--theme-dark`, and `--theme-system`.
+- **Dual-Theme Neutral Surface Hierarchy (`Themes/KlyroThemeResources.xaml`)**:
+  - Defined dedicated `{ThemeResource}` brush tokens across `Light` (`#EAEAEA` canvas, `#F4F4F4` shell, `#FFFFFF` card surfaces, `#F5F5F5` muted insets, `#141414` ink, `#707070` secondary, `#A3A3A3` faint) and `Dark` (`#060606` canvas, `#0D0D0D` shell, `#171717` card surfaces, `#202020` muted insets, `#F5F5F5` ink, `#A0A0A0` secondary, `#707070` faint).
+  - Updated `LaunchPage`, `MainPage`, and all browser popovers/modals (`Profile`, `Wi-Fi`, `Exit PIN`, `Restricted Guard`, `Account Switcher`) to adapt seamlessly between themes while keeping signature hero illustrations crisp and unblended.
+- **Professional Inter & Inter Display Typography (`Assets/Fonts/`)**:
+  - Bundled `Inter` and `Inter Display` (`Regular`, `Medium`, `SemiBold`, `Bold`, plus `OFL.txt`) and applied optical typographic hierarchy (`Display` `Bold 700` headlines at `-0.025em` tracking, `SemiBold 600` buttons/controls, crisp `Regular` descriptions, and tabular numerals).
+- **Soft Brand CTA & Design System Documentation**:
+  - Introduced non-gradient **Sapphire-Cobalt** primary CTA styles (`KlyroPrimaryCtaButtonStyle` and `LaunchPillPrimaryButtonStyle` at `#2B61CF` Light / `#3367D6` Dark) and high-contrast Google OAuth pill surfaces across Light and Dark modes.
+  - Documented the complete token, typography, and CTA button system in [`docs/KLYRO_THEME_DESIGN_SYSTEM.md`](docs/KLYRO_THEME_DESIGN_SYSTEM.md).
+
+### Changed
+- Upgraded automated test suite coverage across onboarding, security, network, recovery, and installer projects to **368 passing tests**.
+- Bumped application manifests, installer defaults (`Klyro.Installer`), `build-release.ps1`, `build-installer-x64.ps1`, and `README.md` walkthrough screenshots to **v2.0.0**.
+
+---
+
 ## [1.2.0] - 2026-10-29
 
 ### Added
@@ -166,6 +188,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[2.0.0]: https://github.com/Venkatasai6789/Klyro/releases/tag/v2.0.0
 [1.2.0]: https://github.com/Venkatasai6789/Klyro/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Venkatasai6789/Klyro/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Venkatasai6789/Klyro/releases/tag/v1.0.0

@@ -6,8 +6,8 @@
 
 **Enterprise-Grade, Resilient Windows Kiosk Browser Engineered for High-Stakes Coding Examinations**
 
-[![GitHub Release](https://img.shields.io/badge/Release-v1.2.0-0066FF?logo=github)](https://github.com/Venkatasai6789/Klyro/releases)
-[![Tests Passing](https://img.shields.io/badge/Tests-285%20Passed-10B981?style=flat&logo=checkmarx)](https://github.com/Venkatasai6789/Klyro)
+[![GitHub Release](https://img.shields.io/badge/Release-v2.0.0-2B61CF?logo=github)](https://github.com/Venkatasai6789/Klyro/releases)
+[![Tests Passing](https://img.shields.io/badge/Tests-368%20Passed-10B981?style=flat&logo=checkmarx)](https://github.com/Venkatasai6789/Klyro)
 [![Framework](https://img.shields.io/badge/.NET-8.0%20LTS-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![UI Framework](https://img.shields.io/badge/UI-WinUI%203%20%7C%20Windows%20App%20SDK-0078D4?logo=windows)](https://learn.microsoft.com/en-us/windows/apps/winui/winui3/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D7?logo=windows11)](https://www.microsoft.com/windows)
@@ -43,12 +43,12 @@ Traditional lockdown browsers often crash, wipe written student source code, or 
 ### 📦 Recommended: Standalone Windows Setup Installer
 Download the official single-file installer executable directly via GitHub Releases:
 
-💿 **[Download Klyro Setup Installer (`Klyro-Setup-v1.2.0-win-x64.exe`)](https://github.com/Venkatasai6789/Klyro/releases/latest)**
+💿 **[Download Klyro Setup Installer (`Klyro-Setup-v2.0.0-win-x64.exe`)](https://github.com/Venkatasai6789/Klyro/releases/latest)**
 
 - **Single Self-Contained Executable**: Zero archive extraction or manual copying required. Simply run the installer executable to start the 4-step guided setup wizard.
 - **Embedded Application Payload**: Full secure browser engine, assets, and runtime dependencies bundled inside the single `.exe`.
 - **SHA-256 Checksum**: Cryptographically verifiable against supply-chain tampering.
-- **Portable ZIP Alternative**: `Klyro-v1.2.0-win-x64.zip` is also provided for portable lab deployments.
+- **Portable ZIP Alternative**: `Klyro-v2.0.0-win-x64.zip` is also provided for portable lab deployments.
 
 ---
 
@@ -85,55 +85,94 @@ When installing Klyro, candidates and system administrators are guided through a
 
 ## 📸 User Interface Walkthrough
 
-Klyro features a cohesive onboarding pipeline built with hardware-accelerated composition.
+Klyro v2.0.0 introduces an adaptive **System / Light / Dark** appearance engine, **Inter & Inter Display** typography, and soft **Sapphire-Cobalt** brand CTAs built with hardware-accelerated WinUI 3 composition.
 
 ### Screen 01: Startup & Diagnostic Pipeline
 *Sequential pre-flight health checks validating runtime environments, network latency, and security hooks (10% $\rightarrow$ 100% Ready).*
 
 <div align="center">
-  <img src="docs/assets/screen1_startup.png" alt="Screen 01: Startup & Diagnostics" width="850" />
+  <img src="docs/assets/screen1_startup_light.png" alt="Screen 01: Startup & Diagnostics (Light)" width="850" />
 </div>
 
 ---
 
-### Screen 02: Welcome Experience
-*Clear student briefing featuring security badges, testing rules, and an intuitive primary action flow.*
+### Screen 02: Welcome & Theme Preferences (System / Light / Dark)
+*First-flight welcome experience featuring a live System / Light / Dark palette selector (defaulting to System style), security posture badges, and clear candidate instructions.*
 
 <div align="center">
-  <img src="docs/assets/screen2_welcome.png" alt="Screen 02: Welcome to Klyro" width="850" />
+  <img src="docs/assets/screen2_welcome_light.png" alt="Screen 02: Welcome & Theme Selector (Light)" width="420" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/screen2_welcome_dark.png" alt="Screen 02: Welcome & Theme Selector (Dark)" width="420" />
 </div>
 
 ---
 
 ### Screen 03: Google Account Setup & Authentication
-*50/50 split layout featuring custom 3D hardware illustrations and official Google vector authentication.*
+*50/50 split layout preserving full-bleed hero artwork alongside high-contrast Google Workspace sign-in and institutional proctor override access.*
 
 <div align="center">
-  <img src="docs/assets/screen3_google_setup.png" alt="Screen 03: Google Account Setup" width="850" />
-</div>
-
-#### Institutional Fallbacks & Invigilator Proctor Bypass
-*If external Google services or the campus WAN are disrupted, Klyro delivers human-readable connection assistance cards, captive Wi-Fi portal navigation, and a proctor PIN authorization modal without displaying raw browser error codes.*
-
-<div align="center">
-  <img src="docs/assets/screen3_network_fallback.png" alt="Screen 03: Network Fallback" width="420" />
-  &nbsp;&nbsp;
-  <img src="docs/assets/screen3_invigilator_modal.png" alt="Screen 03: Invigilator PIN Modal" width="420" />
+  <img src="docs/assets/screen3_google_setup_light.png" alt="Screen 03: Google Account Setup (Light)" width="850" />
 </div>
 
 ---
 
 ### Screen 04: Google Account Connected
-*Dynamic post-authentication confirmation screen reflecting the real authenticated student identity, smart initials fallback, and an interactive account switcher.*
+*Dynamic post-authentication confirmation reflecting the verified student identity, interactive account switcher, and hardware readiness transition.*
 
 <div align="center">
-  <img src="docs/assets/screen4_account_connected.png" alt="Screen 04: Google Account Connected" width="850" />
+  <img src="docs/assets/screen4_account_connected_light.png" alt="Screen 04: Google Account Connected (Light)" width="850" />
 </div>
 
-*Deterministic initials fallback (`PV`, `JD`, `AS`) automatically renders if the student's profile image is unavailable:*
+---
+
+### Screen 05: Workstation Preparation & Pre-Flight Launch
+*Dedicated system readiness overview in both Light and Dark themes before initiating live telemetry and kiosk lockdown.*
 
 <div align="center">
-  <img src="docs/assets/screen4_initials_fallback.png" alt="Screen 04: Initials Fallback" width="450" />
+  <img src="docs/assets/screen5_prepare_light.png" alt="Screen 05: Prepare Workstation (Light)" width="420" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/screen5_prepare_dark.png" alt="Screen 05: Prepare Workstation (Dark)" width="420" />
+</div>
+
+---
+
+### Screen 06 & Screen 07: Live Telemetry Verification & Security Shield
+*Real-time pre-flight probe verification (Screen 06) and zero-tolerance remote access / screen-sharing intervention (Screen 07).*
+
+<div align="center">
+  <img src="docs/assets/screen6_verifying_light.png" alt="Screen 06: Live Telemetry Verification" width="420" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/screen7_remote_access_light.png" alt="Screen 07: Remote Access Shield" width="420" />
+</div>
+
+---
+
+### Locked Browser Shell: Exam Workspace (Light & Dark Themes)
+*Minimal monochromatic top bar, adaptive surface hierarchy (`--canvas` $\rightarrow$ `--shell` $\rightarrow$ `--surface`), and isolated WebView2 assessment viewport.*
+
+<div align="center">
+  <img src="docs/assets/main_home_light.png" alt="Main Browser Workspace (Light)" width="420" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/main_home_dark.png" alt="Main Browser Workspace (Dark)" width="420" />
+</div>
+
+---
+
+### Browser Popovers, Security Guard & Invigilator Exit PIN
+*Account identity popover, live Wi-Fi telemetry popover, strict domain allowlist block guard, and proctor-authenticated exit PIN modal across Light and Dark themes.*
+
+<div align="center">
+  <img src="docs/assets/main_profile_light.png" alt="Account Profile Popover" width="275" />
+  &nbsp;
+  <img src="docs/assets/main_wifi_light.png" alt="Wi-Fi Telemetry Popover" width="275" />
+  &nbsp;
+  <img src="docs/assets/main_blocked_light.png" alt="Security URL Block Guard" width="275" />
+</div>
+<br />
+<div align="center">
+  <img src="docs/assets/main_pin_light.png" alt="Invigilator Exit PIN Modal (Light)" width="420" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/main_pin_dark.png" alt="Invigilator Exit PIN Modal (Dark)" width="420" />
 </div>
 
 ---
@@ -230,7 +269,7 @@ cd Klyro
 ```
 
 ### 2. Run Test Suite
-Execute the 285 automated tests across unit, security, network, recovery, and installer domains:
+Execute the 368 automated tests across unit, security, network, recovery, and installer domains:
 ```powershell
 dotnet test
 ```
@@ -238,13 +277,13 @@ dotnet test
 ### 3. Build & Package Standalone Release
 Run the automated release packaging script:
 ```powershell
-.\build-release.ps1 -Version "1.2.0"
+.\build-release.ps1 -Version "2.0.0"
 ```
 The script will run the full test suite, compile the self-contained WinUI 3 binaries, and generate:
-- `dist/Klyro-Setup-v1.2.0-win-x64.exe` (Single-file standalone installer)
-- `dist/Klyro-Setup-v1.2.0-win-x64.exe.sha256`
-- `dist/Klyro-v1.2.0-win-x64.zip` (Portable lab archive)
-- `dist/Klyro-v1.2.0-win-x64.zip.sha256`
+- `dist/Klyro-Setup-v2.0.0-win-x64.exe` (Single-file standalone installer)
+- `dist/Klyro-Setup-v2.0.0-win-x64.exe.sha256`
+- `dist/Klyro-v2.0.0-win-x64.zip` (Portable lab archive)
+- `dist/Klyro-v2.0.0-win-x64.zip.sha256`
 
 ---
 
@@ -259,6 +298,10 @@ Klyro provides fine-grained CLI arguments for institutional automation, proctor 
 | `--screen2` / `--welcome` | Directly forces Screen 02 (Welcome & Feature Overview). |
 | `--screen3` / `--account-setup` | Directly forces Screen 03 (Google Account Setup). |
 | `--screen4` / `--account-connected` | Directly forces Screen 04 (Google Account Connected). |
+| `--screen5` | Directly forces Screen 05 (Workstation Preparation). |
+| `--screen6` | Directly forces Screen 06 (Live Pre-Flight Verification). |
+| `--screen7` / `--screen-error` | Directly forces Screen 07 (Remote Access Intervention View). |
+| `--theme <system\|light\|dark>` | Applies a theme mode (`--theme-system`, `--theme-light`, `--theme-dark` aliases supported). |
 | `--test-user-name "<Name>"` | Overrides display name for testing Screen 04 rendering. |
 | `--test-user-email "<Email>"` | Overrides email address for testing Screen 04 rendering. |
 | `--reset` / `--reset-browser` | Purges all cached cookies, persistent profiles, and onboarding state, restoring first-time user status. |
@@ -279,8 +322,9 @@ Klyro/
 │   ├── development.json            # Development profile with verbose telemetry
 │   └── exam.example.json           # Institutional template
 ├── docs/
-│   ├── assets/                     # Official brand logo & UI progression screenshots
+│   ├── assets/                     # Official brand logo & Light/Dark UI walkthrough screenshots
 │   ├── Architecture.md             # System architecture & defense-in-depth specification
+│   ├── KLYRO_THEME_DESIGN_SYSTEM.md # Adaptive System/Light/Dark palette, typography & CTA tokens
 │   ├── ThreatModel.md              # STRIDE threat model & mitigations (T1-T15)
 │   ├── NetworkRecovery.md          # Multi-probe network state machine specification
 │   ├── Deployment.md               # IT Admin provisioning: Shell Launcher, Intune, WDAC
@@ -308,6 +352,7 @@ Klyro/
 Deep-dive documentation is available in the [`docs/`](docs/) directory:
 
 - 📐 [**Architecture Guide**](docs/Architecture.md) — Comprehensive technical design and security boundary specifications.
+- 🎨 [**Theme & CTA Design System**](docs/KLYRO_THEME_DESIGN_SYSTEM.md) — Complete Light/Dark/System token hierarchy, Inter typography, and button specifications.
 - 🛡️ [**Threat Model**](docs/ThreatModel.md) — STRIDE security assessment, attack surfaces, and countermeasures.
 - 🌐 [**Network Recovery Engine**](docs/NetworkRecovery.md) — Deterministic multi-probe state machine and recovery algorithm.
 - 🚀 [**Deployment & Provisioning**](docs/Deployment.md) — Kiosk setup, Shell Launcher v2 configuration, and WDAC policies.

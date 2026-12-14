@@ -7,13 +7,13 @@
     WinUI 3 application, and packages the executable and runtime files into a distribution zip.
 
 .PARAMETER Version
-    The semantic version string (e.g. 1.2.0). Defaults to 1.2.0.
+    The semantic version string (e.g. 2.0.0). Defaults to 2.0.0.
 
 .EXAMPLE
-    .\build-release.ps1 -Version "1.2.0"
+    .\build-release.ps1 -Version "2.0.0"
 #>
 param(
-    [string]$Version = "1.2.0"
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,9 +24,15 @@ Write-Host "==========================================================" -Foregro
 Write-Host "  Building Klyro Secure Assessment Browser v$Version" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
+$dotnetExe = if ($env:USERPROFILE -and (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe")) {
+    "$env:USERPROFILE\.dotnet\dotnet.exe"
+} else {
+    "dotnet"
+}
+
 # 1. Restore & Test
 Write-Host "`n[1/4] Running test suites..." -ForegroundColor Yellow
-dotnet test "$ScriptDir\Klyro.sln" -c Release --verbosity normal
+& $dotnetExe test "$ScriptDir\Klyro.sln" -c Release --verbosity normal
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Test suite failed. Aborting release build."
 }
@@ -36,12 +42,6 @@ $OutputDir = "$ScriptDir\dist\Klyro-v$Version-win-x64"
 Write-Host "`n[2/4] Publishing self-contained win-x64 application to $OutputDir..." -ForegroundColor Yellow
 if (Test-Path $OutputDir) {
     Remove-Item $OutputDir -Recurse -Force
-}
-
-$dotnetExe = if ($env:USERPROFILE -and (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe")) {
-    "$env:USERPROFILE\.dotnet\dotnet.exe"
-} else {
-    "dotnet"
 }
 
 & $dotnetExe publish "$ScriptDir\src\Klyro.App\Klyro.App.csproj" `
@@ -59,7 +59,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # 2b. Build Standalone Single-File Windows x64 Setup Executable
 Write-Host "`n[2b/4] Building standalone single-file x64 installer executable..." -ForegroundColor Yellow
-& "$ScriptDir\build-installer-x64.ps1" -Version $Version -SkipAppPublish
+& "$ScriptDir\build-installer-x64.ps1" -Version $Version -SkipAppPublish -AppPublishDir $OutputDir
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed to build standalone x64 installer."
 }

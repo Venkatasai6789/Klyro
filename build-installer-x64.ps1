@@ -6,12 +6,13 @@
     embedded installer payload, and compiles Klyro.Installer into a single-file x64 executable:
     dist\Klyro-Setup-v<Version>-win-x64.exe
 .PARAMETER Version
-    The semantic version string (e.g. 1.2.0). Defaults to 1.2.0.
+    The semantic version string (e.g. 2.0.0). Defaults to 2.0.0.
 #>
 
 param(
-    [string]$Version = "1.2.0",
-    [switch]$SkipAppPublish
+    [string]$Version = "2.0.0",
+    [switch]$SkipAppPublish,
+    [string]$AppPublishDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,7 +30,11 @@ $dotnetExe = if ($env:USERPROFILE -and (Test-Path "$env:USERPROFILE\.dotnet\dotn
 }
 
 # 1. Publish Klyro.App Self-Contained Binaries
-$appPublishDir = Join-Path $ScriptDir "artifacts\publish"
+$appPublishDir = if (-not [string]::IsNullOrWhiteSpace($AppPublishDir)) {
+    $AppPublishDir
+} else {
+    Join-Path $ScriptDir "artifacts\publish"
+}
 if (-not $SkipAppPublish -or (-not (Test-Path (Join-Path $appPublishDir "Klyro.App.exe")))) {
     Write-Host "`n[1/4] Publishing Klyro.App self-contained win-x64 binaries..." -ForegroundColor Yellow
     if (Test-Path $appPublishDir) {

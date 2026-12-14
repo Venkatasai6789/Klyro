@@ -144,3 +144,10 @@ node_modules/
 *.tsbuildinfo
 .vite/
 .vite-temp/
+
+# -----------------------------------------------------------------------------
+# 9. Internal Planning & Transient Verification Outputs
+# -----------------------------------------------------------------------------
+docs/superpowers/plans/
+installer-build/
+*.sha256
