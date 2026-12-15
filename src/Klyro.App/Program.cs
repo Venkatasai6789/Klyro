@@ -116,6 +116,50 @@ public static class Program
 
         Log($"Main entered. PID: {Environment.ProcessId}. Args: {string.Join(" ", args)}");
 
+        if (args.Any(a => a.Equals("--elevated-cleanup", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                var pids = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string arg = args[i];
+                    string? rawList = null;
+                    if (arg.Equals("--pids", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        rawList = args[++i];
+                    }
+                    else if (arg.StartsWith("--pids=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rawList = arg.Substring("--pids=".Length);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(rawList))
+                    {
+                        foreach (var token in rawList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            if (int.TryParse(token, out int pid) && pid > 4)
+                            {
+                                pids.Add(pid);
+                            }
+                        }
+                    }
+                }
+
+                Log($"Executing safety-armored elevated cleanup for {pids.Count} PID(s): [{string.Join(",", pids)}]");
+                var cleanupService = new Klyro.Core.Security.Workspace.WorkspaceCleanupService();
+                bool allClosed = cleanupService.RunElevatedCleanupByPids(pids);
+                Log($"Elevated cleanup completed. AllClosed={allClosed}");
+                Environment.ExitCode = allClosed ? 0 : 1;
+            }
+            catch (Exception exElevated)
+            {
+                Log($"Elevated cleanup encountered error: {exElevated.Message}");
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
+
         if (args.Any(a => a.Equals("--restore-settings", StringComparison.OrdinalIgnoreCase) ||
                           a.Equals("--restore", StringComparison.OrdinalIgnoreCase)))
         {

@@ -1898,6 +1898,396 @@
             </Grid>
 
             <!-- ─────────────────────────────────────────────────────────── -->
+            <!-- STATE 5.5: PRE-EXAM WORKSPACE CLEANUP (Refined 2-Col Grid)  -->
+            <!-- ─────────────────────────────────────────────────────────── -->
+            <Grid x:Name="WorkspaceCleanupStateGrid" Visibility="Collapsed" Opacity="0.0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalAlignment="Stretch">
+                    <Grid x:Name="WorkspaceCleanupFramePadding" Padding="36,40,36,28">
+                        <StackPanel x:Name="WorkspaceCleanupContentPanel"
+                                    Width="508"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+
+                            <!-- Clean Title & Calm Directive Subtitle -->
+                            <TextBlock x:Name="WorkspaceCleanupTitleText"
+                                       Text="Close background apps"
+                                       FontFamily="{StaticResource KlyroDisplayFontFamily}"
+                                       FontSize="32"
+                                       FontWeight="Bold"
+                                       CharacterSpacing="-25"
+                                       Foreground="{ThemeResource InkPrimaryBrush}"
+                                       TextWrapping="Wrap"
+                                       LineHeight="38" />
+
+                            <TextBlock x:Name="WorkspaceCleanupBodyText"
+                                       Text="Only Klyro can remain open during your assessment."
+                                       FontSize="14"
+                                       FontWeight="Normal"
+                                       CharacterSpacing="0"
+                                       Foreground="{ThemeResource InkSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       LineHeight="21"
+                                       Margin="0,7,0,0" />
+
+                            <!-- Refined Unsaved-Work Notice Bar (Calm Surface + Crisp Left Accent) -->
+                            <Border Background="{ThemeResource SurfaceBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Margin="0,18,0,0">
+                                <Grid>
+                                    <Border Width="2.5"
+                                            Background="{ThemeResource WarningBrush}"
+                                            CornerRadius="1.25"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Stretch"
+                                            Margin="5,10,0,10" />
+                                    <Grid Padding="15,10,14,10" ColumnSpacing="11">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0"
+                                                Width="28" Height="28"
+                                                CornerRadius="14"
+                                                Background="{ThemeResource WarningSurfaceBrush}"
+                                                BorderBrush="{ThemeResource WarningBorderBrush}"
+                                                BorderThickness="1"
+                                                VerticalAlignment="Center">
+                                            <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Stroke="{ThemeResource WarningBrush}" StrokeThickness="2" StrokeLineJoin="Round"
+                                                          Data="M12,3.2 L21,19.2 H3 Z" />
+                                                    <Path Stroke="{ThemeResource WarningBrush}" StrokeThickness="2" StrokeStartLineCap="Round"
+                                                          Data="M12,9.6 V13.8 M12,16.8 V17.1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Text="Save your unsaved work first"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       CharacterSpacing="-4"
+                                                       Foreground="{ThemeResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Closing apps clears unsaved work in open documents, editors, and browsers."
+                                                       FontSize="12"
+                                                       Foreground="{ThemeResource InkSecondaryBrush}"
+                                                       TextWrapping="Wrap"
+                                                       LineHeight="17" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <!-- Unified Architectural App Inventory Card -->
+                            <Border Background="{ThemeResource SurfaceBgBrush}"
+                                    BorderBrush="{ThemeResource LineBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="16"
+                                    Margin="0,14,0,0">
+                                <StackPanel Spacing="0">
+                                    <!-- Crisp Header Bar with Semantic Pill Badges -->
+                                    <Border Background="{ThemeResource HeaderSurfaceBrush}"
+                                            BorderBrush="{ThemeResource LineBorderBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="15,15,0,0"
+                                            Padding="16,10,12,10">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                <TextBlock x:Name="WorkspaceSummaryLabel"
+                                                           Text="Running apps"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           CharacterSpacing="-4"
+                                                           Foreground="{ThemeResource InkPrimaryBrush}"
+                                                           VerticalAlignment="Center" />
+
+                                                <!-- Neutral Total Count Pill -->
+                                                <Border x:Name="WorkspaceCountBadge"
+                                                        Background="{ThemeResource SurfaceBgBrush}"
+                                                        BorderBrush="{ThemeResource LineBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="8,2"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock x:Name="WorkspaceCountBadgeText"
+                                                               Text="0"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Typography.NumeralAlignment="Tabular"
+                                                               Foreground="{ThemeResource InkPrimaryBrush}" />
+                                                </Border>
+
+                                                <!-- Semantic Restricted Count Pill -->
+                                                <Border x:Name="WorkspaceRestrictedBadge"
+                                                        Background="{ThemeResource DangerSurfaceBrush}"
+                                                        BorderBrush="{ThemeResource DangerBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="8,2"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="Collapsed">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <Ellipse Width="5.5" Height="5.5" Fill="{ThemeResource DangerBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="WorkspaceRestrictedBadgeText"
+                                                                   Text="0 restricted"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Typography.NumeralAlignment="Tabular"
+                                                                   Foreground="{ThemeResource DangerTextStrongBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Semantic Emerald Ready Pill (Shown Once Clean) -->
+                                                <Border x:Name="WorkspaceReadyBadge"
+                                                        Background="{ThemeResource SuccessSurfaceBrush}"
+                                                        BorderBrush="{ThemeResource SuccessBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="8,2"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="Collapsed">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <Viewbox Width="10" Height="10" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                                            <Canvas Width="24" Height="24">
+                                                                <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                      Data="M5,13 L9.5,17.5 L19,7.5" />
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                        <TextBlock Text="Ready"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{ThemeResource SuccessTextStrongBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <Button x:Name="WorkspaceRefreshButton"
+                                                    Style="{StaticResource LaunchPillGhostButtonStyle}"
+                                                    Height="28"
+                                                    CornerRadius="14"
+                                                    Padding="10,0"
+                                                    BorderBrush="{ThemeResource LineBorderBrush}"
+                                                    BorderThickness="1"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center"
+                                                    Click="WorkspaceRefreshButton_Click"
+                                                    ToolTipService.ToolTip="Re-scan running applications"
+                                                    AutomationProperties.Name="Refresh running applications">
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <Viewbox Width="12" Height="12" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  Data="M20,12 A8,8 0 1,1 17.6,6.3 M20,4 V8.5 H15.5" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <TextBlock Text="Refresh"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource InkSecondaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Bounded Grouped 2-Column App Grid + Soft Bottom Scroll Fade -->
+                                    <Grid>
+                                        <ScrollViewer x:Name="WorkspaceAppsScrollViewer"
+                                                      MaxHeight="306"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled"
+                                                      Padding="14,12,14,18">
+                                            <StackPanel x:Name="WorkspaceSectionsHost" Spacing="12" />
+                                        </ScrollViewer>
+
+                                        <!-- Subtle Bottom Scroll Fade Cue (Prevents Harsh Row Clipping) -->
+                                        <Border x:Name="WorkspaceScrollFadeOverlay"
+                                                Height="24"
+                                                CornerRadius="0,0,15,15"
+                                                VerticalAlignment="Bottom"
+                                                IsHitTestVisible="False"
+                                                Visibility="Collapsed" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Conditional Admin Elevation Fallback Bar (Shown Only on AccessDenied) -->
+                            <Border x:Name="WorkspaceElevationBar"
+                                    Background="{ThemeResource DangerSurfaceBrush}"
+                                    BorderBrush="{ThemeResource DangerBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14,11"
+                                    Margin="0,12,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel Spacing="9">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock x:Name="WorkspaceElevationTitleText"
+                                                   Text="Administrator permission needed"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   CharacterSpacing="-4"
+                                                   Foreground="{ThemeResource DangerTextStrongBrush}" />
+                                        <TextBlock x:Name="WorkspaceElevationBodyText"
+                                                   Text="Some background remote services are protected by Windows and require administrator approval to close."
+                                                   FontSize="12"
+                                                   Foreground="{ThemeResource InkSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="17" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.5*" />
+                                            <ColumnDefinition Width="0.75*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="WorkspaceElevateCloseButton"
+                                                Grid.Column="0"
+                                                Style="{StaticResource LaunchPillDangerButtonStyle}"
+                                                Height="36"
+                                                CornerRadius="18"
+                                                Padding="14,0"
+                                                Click="WorkspaceElevateCloseButton_Click"
+                                                AutomationProperties.Name="Close with Admin Permission">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Viewbox Width="13" Height="13" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Stroke="#FFFFFF" StrokeThickness="1.9" StrokeLineJoin="Round"
+                                                              Data="M12,2.5 L19.5,5.5 V11.2 C19.5,16.0 16.3,20.1 12,21.5 C7.7,20.1 4.5,16.0 4.5,11.2 V5.5 Z" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <TextBlock x:Name="WorkspaceElevateCloseLabel"
+                                                           Text="Close with Admin Permission"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#FFFFFF"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="WorkspaceRescanAfterElevationButton"
+                                                Grid.Column="1"
+                                                Style="{StaticResource LaunchPillSecondaryButtonStyle}"
+                                                Height="36"
+                                                CornerRadius="18"
+                                                Padding="12,0"
+                                                Click="WorkspaceRefreshButton_Click"
+                                                AutomationProperties.Name="Re-scan workspace">
+                                            <TextBlock Text="Re-scan"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource InkPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Primary One-Click Auto-Clean & Auto-Advance CTA -->
+                            <Button x:Name="WorkspaceCloseAllButton"
+                                    Style="{StaticResource LaunchPillPrimaryButtonStyle}"
+                                    Margin="0,18,0,0"
+                                    Click="WorkspaceCloseAllButton_Click"
+                                    AutomationProperties.Name="Close All Apps and Start Check">
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <ProgressRing x:Name="WorkspaceCloseAllSpinner"
+                                                  Width="16" Height="16"
+                                                  MinWidth="0" MinHeight="0"
+                                                  Foreground="{ThemeResource OnPrimaryBrush}"
+                                                  IsActive="False"
+                                                  Visibility="Collapsed"
+                                                  VerticalAlignment="Center" />
+                                    <TextBlock x:Name="WorkspaceCloseAllLabel"
+                                               Text="Close All Apps &amp; Start Check"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"
+                                               CharacterSpacing="-4"
+                                               Foreground="{ThemeResource OnPrimaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Secondary Actions Row: Minimize to Save Work + Back -->
+                            <Grid Margin="0,10,0,0" ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.45*" />
+                                    <ColumnDefinition Width="0.55*" />
+                                </Grid.ColumnDefinitions>
+
+                                <Button x:Name="WorkspaceMinimizeButton"
+                                        Grid.Column="0"
+                                        Style="{StaticResource LaunchPillSecondaryButtonStyle}"
+                                        Height="40"
+                                        CornerRadius="20"
+                                        Padding="16,0"
+                                        Click="WorkspaceMinimizeButton_Click"
+                                        AutomationProperties.Name="Minimize Klyro to Save Work">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Viewbox Width="13" Height="13" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round"
+                                                      Data="M5,18 H19" />
+                                                <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                      Data="M12,5 V14 M8.5,10.5 L12,14 L15.5,10.5" />
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock Text="Minimize to Save Work"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource InkPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="WorkspaceBackButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource LaunchPillSecondaryButtonStyle}"
+                                        Height="40"
+                                        CornerRadius="20"
+                                        Padding="14,0"
+                                        Click="WorkspaceBackButton_Click"
+                                        AutomationProperties.Name="Back to Prepare Environment">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Viewbox Width="12" Height="12" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Stroke="{ThemeResource InkSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                      Data="M15,6 L9,12 L15,18" />
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock Text="Back"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource InkPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <!-- Quiet OS Safety Trust Footnote -->
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="6"
+                                        HorizontalAlignment="Center"
+                                        Margin="0,14,0,0">
+                                <Viewbox Width="13" Height="13" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="1.9" StrokeLineJoin="Round"
+                                              Data="M12,2.8 L19.2,5.6 V11.2 C19.2,15.8 16.1,19.7 12,21.2 C7.9,19.7 4.8,15.8 4.8,11.2 V5.6 Z" />
+                                        <Path Stroke="{ThemeResource SuccessBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M8.8,12.2 L11.1,14.5 L15.4,9.8" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Windows OS, drivers, and system services remain protected."
+                                           FontSize="11.5"
+                                           Foreground="{ThemeResource InkMutedBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- ─────────────────────────────────────────────────────────── -->
             <!-- STATE 6: VERIFYING ENVIRONMENT (Unified Architectural Panel)-->
             <!-- ─────────────────────────────────────────────────────────── -->
             <Grid x:Name="PreflightCheckingStateGrid" Visibility="Collapsed" Opacity="0.0">

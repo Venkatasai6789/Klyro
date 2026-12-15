@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -10,6 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Shapes;
 using Microsoft.Web.WebView2.Core;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -18,6 +21,7 @@ using Klyro.Core.Authentication;
 using Klyro.Core.Configuration;
 using Klyro.Core.Persistence;
 using Klyro.Core.Preflight;
+using Klyro.Core.Security.Workspace;
 using Klyro.Core.Startup;
 
 namespace Klyro_App;
@@ -28,9 +32,20 @@ public sealed partial class LaunchPage : Page
     private readonly OnboardingStateStore _onboardingStore = new();
     private readonly KlyroConfiguration _config = LoadConfiguration();
     private readonly IEnvironmentPreflightService _preflightService;
+    private readonly WorkspaceCleanupService _workspaceCleanupService;
     private readonly UISettings _uiSettings = new();
     private CancellationTokenSource? _startupCts;
     private CancellationTokenSource? _preflightCts;
+    private CancellationTokenSource? _workspaceCleanupCts;
+    private List<CleanupAppGroup> _currentCleanupGroups = new();
+    private List<CleanupAppGroup> _currentElevationGroups = new();
+    private readonly Dictionary<string, WorkspaceAppTileControls> _workspaceTileMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CleanupItemStage> _workspaceTileStages = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isScanningWorkspace;
+    private bool _isCleaningWorkspace;
+    private bool _returnedFromMinimizeForSave;
+    private int _workspaceGridColumns = 2;
+    private int _workspaceIconLoadSeq;
     private double _currentProgressPercent;
     private double _currentTrackWidth = 420.0;
     private bool _isCampusPortalInitialized = false;
@@ -78,9 +93,14 @@ public sealed partial class LaunchPage : Page
         try
         {
             _preflightService = new EnvironmentPreflightService(_config);
+            _workspaceCleanupService = new WorkspaceCleanupService(_config.Security);
             FirebaseAuthSessionService.Shared.Configure(_config.Firebase);
             FirebaseAuthSessionService.Shared.StatusLogged += OnFirebaseAuthStatusLogged;
             InitializeComponent();
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.WindowActivated += OnMainWindowActivated;
+            }
             KeyDown += (s, e) =>
             {
                 bool isWin = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
@@ -106,8 +126,29 @@ public sealed partial class LaunchPage : Page
     {
         KlyroThemeManager.ThemeChanged -= OnThemeChanged;
         FirebaseAuthSessionService.Shared.StatusLogged -= OnFirebaseAuthStatusLogged;
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.WindowActivated -= OnMainWindowActivated;
+            MainWindow.CurrentInstance.AllowPreExamBackgrounding = false;
+        }
         _startupCts?.Cancel();
         _preflightCts?.Cancel();
+        _workspaceCleanupCts?.Cancel();
+    }
+
+    private void OnMainWindowActivated(object? sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != WindowActivationState.Deactivated &&
+            _returnedFromMinimizeForSave &&
+            WorkspaceCleanupStateGrid.Visibility == Visibility.Visible &&
+            !_isCleaningWorkspace)
+        {
+            _returnedFromMinimizeForSave = false;
+            DispatcherQueue?.TryEnqueue(() =>
+            {
+                _ = RefreshWorkspaceScanAsync(autoAdvanceIfClean: true);
+            });
+        }
     }
 
     private void OnFirebaseAuthStatusLogged(object? sender, string message)
@@ -203,6 +244,17 @@ public sealed partial class LaunchPage : Page
             ResetCardUi(SecurityCardBorder, SecurityIconTile, SecurityTitleText, SecurityPassedIcon, SecurityProgressRing, SecurityWaitingIcon, SecurityFailedIcon, SecuritySubtitleText, SecurityStatusText, PreflightSeg5);
         }
 
+        UpdateWorkspaceScrollFadeBrush();
+        if (_workspaceTileMap.Count > 0)
+        {
+            foreach (var kvp in _workspaceTileMap)
+            {
+                var stage = _workspaceTileStages.TryGetValue(kvp.Key, out var st) ? st : CleanupItemStage.Pending;
+                ApplyWorkspaceTileStage(kvp.Value, stage);
+            }
+            RebuildWorkspaceSectionsLayout();
+        }
+
         KlyroThemeManager.ApplyToWebView(GoogleAuthWebView?.CoreWebView2);
         KlyroThemeManager.ApplyToWebView(CampusPortalWebView?.CoreWebView2);
     }
@@ -263,12 +315,69 @@ public sealed partial class LaunchPage : Page
                 AccountSetupStateGrid.Visibility = Visibility.Collapsed;
                 AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
                 PreflightPrepareStateGrid.Visibility = Visibility.Collapsed;
+                WorkspaceCleanupStateGrid.Visibility = Visibility.Collapsed;
                 PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
                 StartupScreenBg.Opacity = 0.0;
                 GoogleSigninBg.Opacity = 0.0;
                 KlyroBrandLogo.Opacity = 0.0;
                 PreflightScreenBg.Opacity = 1.0;
                 ShowRemoteAccessErrorScreen("Active remote desktop or remote access session is running on this device.");
+                return;
+            }
+
+            bool directScreenCleanup = cmdArgs.Any(a =>
+                a.Equals("--screen-cleanup", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--workspace-cleanup", StringComparison.OrdinalIgnoreCase));
+
+            if (directScreenCleanup)
+            {
+                PageLog("Direct Workspace Cleanup preview requested via CLI arguments.");
+                for (int i = 0; i < cmdArgs.Length - 1; i++)
+                {
+                    if (cmdArgs[i].Equals("--theme", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (cmdArgs[i + 1].Equals("light", StringComparison.OrdinalIgnoreCase))
+                        {
+                            KlyroThemeManager.SetPreference(KlyroThemePreference.Light, persist: false);
+                        }
+                        else if (cmdArgs[i + 1].Equals("dark", StringComparison.OrdinalIgnoreCase))
+                        {
+                            KlyroThemeManager.SetPreference(KlyroThemePreference.Dark, persist: false);
+                        }
+                    }
+                }
+
+                StartupStateGrid.Visibility = Visibility.Collapsed;
+                WelcomeStateGrid.Visibility = Visibility.Collapsed;
+                AccountSetupStateGrid.Visibility = Visibility.Collapsed;
+                AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
+                PreflightPrepareStateGrid.Visibility = Visibility.Collapsed;
+                PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
+                StartupScreenBg.Opacity = 0.0;
+                GoogleSigninBg.Opacity = 0.0;
+                KlyroBrandLogo.Opacity = 0.0;
+                PreflightScreenBg.Opacity = 1.0;
+                WorkspaceCleanupStateGrid.Visibility = Visibility.Visible;
+                WorkspaceCleanupStateGrid.Opacity = 1.0;
+
+                var previewScan = await Task.Run(() => _workspaceCleanupService.ScanWorkspace());
+                RenderWorkspaceCleanupScan(previewScan);
+
+                string? screenshotCleanupPath = null;
+                for (int i = 0; i < cmdArgs.Length; i++)
+                {
+                    if ((cmdArgs[i].Equals("--screenshot-cleanup", StringComparison.OrdinalIgnoreCase) ||
+                         cmdArgs[i].Equals("--screenshot", StringComparison.OrdinalIgnoreCase)) && i + 1 < cmdArgs.Length)
+                    {
+                        screenshotCleanupPath = cmdArgs[i + 1];
+                    }
+                }
+                if (!string.IsNullOrEmpty(screenshotCleanupPath))
+                {
+                    await Task.Delay(750);
+                    await CaptureScreenshotAsync(screenshotCleanupPath);
+                    MaybeExitAfterScreenshot();
+                }
                 return;
             }
 
@@ -283,6 +392,7 @@ public sealed partial class LaunchPage : Page
                 WelcomeStateGrid.Visibility = Visibility.Collapsed;
                 AccountSetupStateGrid.Visibility = Visibility.Collapsed;
                 AccountConnectedStateGrid.Visibility = Visibility.Collapsed;
+                WorkspaceCleanupStateGrid.Visibility = Visibility.Collapsed;
                 PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
                 StartupScreenBg.Opacity = 0.0;
                 GoogleSigninBg.Opacity = 0.0;
@@ -971,6 +1081,9 @@ public sealed partial class LaunchPage : Page
         {
             panel.Width = contentWidth;
         }
+        WorkspaceCleanupContentPanel.Width = isNarrow
+            ? contentWidth
+            : Math.Clamp((width * rightStar) - 56, Math.Max(390, contentWidth), 516);
 
         var framePadding = new Thickness(padH, padTop, padH, padBottom);
         Grid[] frameGrids =
@@ -982,6 +1095,22 @@ public sealed partial class LaunchPage : Page
         foreach (var fg in frameGrids)
         {
             fg.Padding = framePadding;
+        }
+        WorkspaceCleanupFramePadding.Padding = new Thickness(
+            padH,
+            Math.Max(22, padTop - 12),
+            padH,
+            Math.Max(18, padBottom - 8));
+        WorkspaceAppsScrollViewer.MaxHeight = height <= 700 ? 210 : 306;
+
+        int desiredCleanupCols = isNarrow ? 1 : 2;
+        if (desiredCleanupCols != _workspaceGridColumns)
+        {
+            _workspaceGridColumns = desiredCleanupCols;
+            if (_currentCleanupGroups.Count > 0)
+            {
+                RebuildWorkspaceSectionsLayout();
+            }
         }
 
         // Dynamic Typography Scale
@@ -996,6 +1125,8 @@ public sealed partial class LaunchPage : Page
         AccountConnectedTitleText.LineHeight = displayHeadline + 6;
         PreflightPrepareTitleText.FontSize = displayHeadline;
         PreflightPrepareTitleText.LineHeight = displayHeadline + 6;
+        WorkspaceCleanupTitleText.FontSize = Math.Max(26, displayHeadline - 2);
+        WorkspaceCleanupTitleText.LineHeight = Math.Max(32, displayHeadline + 4);
         PreflightCheckingTitleText.FontSize = Math.Max(26, displayHeadline - 2);
         PreflightCheckingTitleText.LineHeight = Math.Max(32, displayHeadline + 4);
         RemoteAccessTitleText.FontSize = Math.Max(26, displayHeadline - 2);
@@ -1004,7 +1135,8 @@ public sealed partial class LaunchPage : Page
         TextBlock[] bodyBlocks =
         {
             StartupBodyText, WelcomeBodyText, AccountSetupBodyText,
-            AccountConnectedBodyText, PreflightPrepareBodyText, PreflightCheckingBodyText
+            AccountConnectedBodyText, PreflightPrepareBodyText,
+            WorkspaceCleanupBodyText, PreflightCheckingBodyText
         };
         foreach (var tb in bodyBlocks)
         {
@@ -1017,7 +1149,7 @@ public sealed partial class LaunchPage : Page
         Button[] primaryPills =
         {
             GetStartedButton, GoogleSignInButton,
-            ContinueButton, StartCheckButton
+            ContinueButton, StartCheckButton, WorkspaceCloseAllButton
         };
         foreach (var btn in primaryPills)
         {
@@ -1025,7 +1157,7 @@ public sealed partial class LaunchPage : Page
             btn.CornerRadius = pillRadius;
         }
 
-        TextBlock[] ctaLabels = { GetStartedLabel, GoogleButtonText, ContinueLabel, StartCheckLabel };
+        TextBlock[] ctaLabels = { GetStartedLabel, GoogleButtonText, ContinueLabel, StartCheckLabel, WorkspaceCloseAllLabel };
         foreach (var lbl in ctaLabels)
         {
             lbl.FontSize = ctaFontSize;
@@ -2954,22 +3086,934 @@ public sealed partial class LaunchPage : Page
         PageLog("Screen 5 (Prepare Environment) transition complete.");
     }
 
-    private void StartCheckButton_Click(object sender, RoutedEventArgs e)
+    private async void StartCheckButton_Click(object sender, RoutedEventArgs e)
     {
-        PageLog("Start Check clicked on Screen 5. Transitioning to Screen 6: Checking your environment.");
-        _ = TransitionToPreflightCheckingAsync();
+        if (_isScanningWorkspace || _isCleaningWorkspace) return;
+
+        // Ensure forensic screenshots remain strictly disarmed throughout preflight & workspace cleanup
+        FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(false);
+
+        bool skipCleanup = Environment.GetCommandLineArgs()
+            .Any(a => a.Equals("--skip-cleanup", StringComparison.OrdinalIgnoreCase));
+        if (skipCleanup)
+        {
+            PageLog("Start Check clicked (--skip-cleanup set). Proceeding directly to Screen 6.");
+            await TransitionToPreflightCheckingAsync(PreflightPrepareStateGrid);
+            return;
+        }
+
+        _isScanningWorkspace = true;
+        StartCheckButton.IsEnabled = false;
+        StartCheckLabel.Text = "Checking open apps...";
+
+        try
+        {
+            PageLog("Start Check clicked on Screen 5. Scanning running background applications...");
+            var scan = await Task.Run(() => _workspaceCleanupService.ScanWorkspace());
+            PageLog($"Workspace scan complete: targetApps={scan.Groups.Count}, targetProcs={scan.TotalTargetProcessCount}, prohibited={scan.ProhibitedGroupCount}, protectedSystem={scan.ProtectedSystemCount}.");
+
+            if (scan.IsWorkspaceClean)
+            {
+                PageLog("Workspace already clean (0 non-system target apps). Proceeding directly to Screen 6.");
+                await TransitionToPreflightCheckingAsync(PreflightPrepareStateGrid);
+                return;
+            }
+
+            RenderWorkspaceCleanupScan(scan);
+            await AnimateStateTransitionAsync(PreflightPrepareStateGrid, WorkspaceCleanupStateGrid);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"Workspace scan error (falling back to Screen 6): {ex.Message}");
+            await TransitionToPreflightCheckingAsync(PreflightPrepareStateGrid);
+        }
+        finally
+        {
+            StartCheckLabel.Text = "Start Check";
+            StartCheckButton.IsEnabled = true;
+            _isScanningWorkspace = false;
+        }
     }
 
-    private async Task TransitionToPreflightCheckingAsync()
+    private async Task TransitionToPreflightCheckingAsync(UIElement? fromPanel = null)
     {
-        PageLog("Starting transition from Screen 5 to Screen 6 (Checking Environment)...");
+        PageLog("Starting transition to Screen 6 (Checking Environment)...");
 
         // Reset check cards to initial waiting state
         ResetPreflightCheckingUi();
-        await AnimateStateTransitionAsync(PreflightPrepareStateGrid, PreflightCheckingStateGrid);
+        await AnimateStateTransitionAsync(fromPanel ?? PreflightPrepareStateGrid, PreflightCheckingStateGrid);
 
         PageLog("Screen 6 transition complete. Running real preflight diagnostics...");
         _ = RunPreflightChecksAsync();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // PRE-EXAM WORKSPACE CLEANUP (Grouped 2-Col Real App-Logo Grid + Auto-Clean)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    private sealed class WorkspaceAppTileControls
+    {
+        public required CleanupAppGroup Group { get; init; }
+        public required Border RootBorder { get; init; }
+        public required Border AccentRail { get; init; }
+        public required Border IconBox { get; init; }
+        public required Image IconImage { get; init; }
+        public required UIElement FallbackGlyph { get; init; }
+        public required TextBlock NameText { get; init; }
+        public required Border StatusPill { get; init; }
+        public required TextBlock StatusPillText { get; init; }
+        public required TextBlock CategoryText { get; init; }
+        public required Grid LiveIndicatorHost { get; init; }
+        public required ProgressRing ClosingRing { get; init; }
+        public required Border ClosedBadge { get; init; }
+        public required Border ErrorBadge { get; init; }
+    }
+
+    private void UpdateWorkspaceScrollFadeBrush()
+    {
+        if (WorkspaceScrollFadeOverlay == null) return;
+        Color surfaceColor = KlyroThemeManager.IsDark
+            ? Color.FromArgb(255, 23, 23, 23)
+            : Color.FromArgb(255, 255, 255, 255);
+
+        if (this.RequestedTheme == ElementTheme.Light)
+        {
+            surfaceColor = Color.FromArgb(255, 255, 255, 255);
+        }
+        else if (this.RequestedTheme == ElementTheme.Dark)
+        {
+            surfaceColor = Color.FromArgb(255, 23, 23, 23);
+        }
+
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1)
+        };
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, surfaceColor.R, surfaceColor.G, surfaceColor.B), Offset = 0.0 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(235, surfaceColor.R, surfaceColor.G, surfaceColor.B), Offset = 1.0 });
+        WorkspaceScrollFadeOverlay.Background = brush;
+    }
+
+    private void RenderWorkspaceCleanupScan(WorkspaceScanResult scan)
+    {
+        _currentCleanupGroups = scan.Groups.ToList();
+        _currentElevationGroups.Clear();
+        _workspaceTileMap.Clear();
+        _workspaceTileStages.Clear();
+
+        WorkspaceElevationBar.Visibility = Visibility.Collapsed;
+        WorkspaceCloseAllSpinner.IsActive = false;
+        WorkspaceCloseAllSpinner.Visibility = Visibility.Collapsed;
+        WorkspaceCloseAllButton.IsEnabled = true;
+        WorkspaceMinimizeButton.IsEnabled = true;
+        WorkspaceBackButton.IsEnabled = true;
+        WorkspaceRefreshButton.IsEnabled = true;
+        WorkspaceCloseAllLabel.Text = "Close All Apps & Start Check";
+
+        UpdateWorkspaceSummaryHeader(scan.Groups.Count, scan.ProhibitedGroupCount);
+        UpdateWorkspaceScrollFadeBrush();
+
+        foreach (var group in scan.Groups)
+        {
+            var tile = BuildWorkspaceAppTile(group);
+            _workspaceTileMap[group.AppKey] = tile;
+            _workspaceTileStages[group.AppKey] = CleanupItemStage.Pending;
+            ApplyWorkspaceTileStage(tile, CleanupItemStage.Pending);
+        }
+
+        RebuildWorkspaceSectionsLayout();
+
+        int seq = Interlocked.Increment(ref _workspaceIconLoadSeq);
+        _ = LoadWorkspaceAppIconsAsync(scan.Groups, seq);
+    }
+
+    private void RebuildWorkspaceSectionsLayout()
+    {
+        WorkspaceSectionsHost.Children.Clear();
+        if (_currentCleanupGroups.Count == 0 || _workspaceTileMap.Count == 0)
+        {
+            WorkspaceScrollFadeOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var restricted = _currentCleanupGroups.Where(g => g.IsProhibited).ToList();
+        var others = _currentCleanupGroups.Where(g => !g.IsProhibited).ToList();
+
+        if (restricted.Count > 0)
+        {
+            WorkspaceSectionsHost.Children.Add(BuildWorkspaceSection(
+                title: "Restricted during exam",
+                rightHint: "Must close",
+                isRestrictedSection: true,
+                groups: restricted));
+        }
+
+        if (restricted.Count > 0 && others.Count > 0)
+        {
+            WorkspaceSectionsHost.Children.Add(new Border
+            {
+                Height = 1,
+                Background = KlyroThemeManager.ResolveBrush("LineBorderBrush"),
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+        }
+
+        if (others.Count > 0)
+        {
+            string countHint = others.Count == 1 ? "1 app" : $"{others.Count} apps";
+            WorkspaceSectionsHost.Children.Add(BuildWorkspaceSection(
+                title: restricted.Count > 0 ? "Other open apps" : "Open apps",
+                rightHint: countHint,
+                isRestrictedSection: false,
+                groups: others));
+        }
+
+        WorkspaceScrollFadeOverlay.Visibility = _currentCleanupGroups.Count > 6
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private StackPanel BuildWorkspaceSection(
+        string title,
+        string rightHint,
+        bool isRestrictedSection,
+        List<CleanupAppGroup> groups)
+    {
+        var section = new StackPanel { Spacing = 8 };
+
+        var header = new Grid { Margin = new Thickness(2, 0, 2, 0) };
+        var leftLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        if (isRestrictedSection)
+        {
+            leftLabel.Children.Add(new Ellipse
+            {
+                Width = 6,
+                Height = 6,
+                Fill = KlyroThemeManager.ResolveBrush("DangerBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        leftLabel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 11.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = KlyroThemeManager.ResolveBrush(isRestrictedSection ? "DangerTextStrongBrush" : "InkSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        header.Children.Add(leftLabel);
+
+        var rightText = new TextBlock
+        {
+            Text = rightHint,
+            FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(rightText, FontNumeralAlignment.Tabular);
+        header.Children.Add(rightText);
+        section.Children.Add(header);
+
+        int cols = Math.Max(1, _workspaceGridColumns);
+        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 8 };
+        for (int c = 0; c < cols; c++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        int rows = (int)Math.Ceiling(groups.Count / (double)cols);
+        for (int r = 0; r < rows; r++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (!_workspaceTileMap.TryGetValue(groups[i].AppKey, out var tile)) continue;
+            if (tile.RootBorder.Parent is Panel oldParent)
+            {
+                oldParent.Children.Remove(tile.RootBorder);
+            }
+            Grid.SetRow(tile.RootBorder, i / cols);
+            Grid.SetColumn(tile.RootBorder, i % cols);
+            grid.Children.Add(tile.RootBorder);
+        }
+
+        section.Children.Add(grid);
+        return section;
+    }
+
+    private void UpdateWorkspaceSummaryHeader(int totalApps, int prohibitedCount)
+    {
+        if (totalApps == 0)
+        {
+            WorkspaceSummaryLabel.Text = "Workspace clean — starting checks...";
+            WorkspaceSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("SuccessBrush");
+            WorkspaceCountBadge.Visibility = Visibility.Collapsed;
+            WorkspaceRestrictedBadge.Visibility = Visibility.Collapsed;
+            WorkspaceReadyBadge.Visibility = Visibility.Visible;
+            return;
+        }
+
+        WorkspaceSummaryLabel.Text = "Running apps";
+        WorkspaceSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+        WorkspaceCountBadgeText.Text = totalApps.ToString();
+        WorkspaceCountBadge.Visibility = Visibility.Visible;
+        WorkspaceReadyBadge.Visibility = Visibility.Collapsed;
+
+        if (prohibitedCount > 0)
+        {
+            WorkspaceRestrictedBadgeText.Text = $"{prohibitedCount} restricted";
+            WorkspaceRestrictedBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            WorkspaceRestrictedBadge.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private WorkspaceAppTileControls BuildWorkspaceAppTile(CleanupAppGroup group)
+    {
+        var rootBorder = new Border
+        {
+            Height = 60,
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1)
+        };
+
+        string procDetail = group.ProcessCount == 1 ? "1 active process" : $"{group.ProcessCount} active processes";
+        string tooltip = group.IsProhibited
+            ? $"{group.DisplayName} — {group.CategoryLabel} ({procDetail}) · Restricted during assessment"
+            : $"{group.DisplayName} — {group.CategoryLabel} ({procDetail})";
+        ToolTipService.SetToolTip(rootBorder, tooltip);
+
+        var outerGrid = new Grid();
+
+        // Inset vertical accent indicator (floats cleanly inside card padding without touching outer hairline border)
+        var accentRail = new Border
+        {
+            Width = 2.5,
+            Height = 28,
+            CornerRadius = new CornerRadius(1.25),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        outerGrid.Children.Add(accentRail);
+
+        var grid = new Grid
+        {
+            Padding = new Thickness(12, 0, 10, 0)
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        // Col 0: 36x36 Crisp Logo Slot
+        var iconBox = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var iconContainer = new Grid();
+        var fallbackGlyph = BuildCategoryFallbackGlyph(group);
+        var iconImage = new Image
+        {
+            Width = 24,
+            Height = 24,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
+        iconContainer.Children.Add(fallbackGlyph);
+        iconContainer.Children.Add(iconImage);
+        iconBox.Child = iconContainer;
+        Grid.SetColumn(iconBox, 0);
+        grid.Children.Add(iconBox);
+
+        // Col 1: Full App Name + Clean Status Pill Badge & Human Category
+        var textStack = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 4, 0),
+            Spacing = 3
+        };
+        var nameText = new TextBlock
+        {
+            Text = group.DisplayName,
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = -4,
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+
+        var metaRow = new Grid { ColumnSpacing = 6 };
+        metaRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        metaRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var statusPillText = new TextBlock
+        {
+            FontSize = 10.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var statusPill = new Border
+        {
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6, 1, 6, 1.5),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = statusPillText
+        };
+        Grid.SetColumn(statusPill, 0);
+        metaRow.Children.Add(statusPill);
+
+        var categoryText = new TextBlock
+        {
+            Text = group.CategoryLabel,
+            FontSize = 11,
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(categoryText, 1);
+        metaRow.Children.Add(categoryText);
+
+        textStack.Children.Add(nameText);
+        textStack.Children.Add(metaRow);
+        Grid.SetColumn(textStack, 1);
+        grid.Children.Add(textStack);
+
+        // Col 2: Dynamic Live Indicator (Collapsed while Pending so full app name never clips!)
+        var liveIndicatorHost = new Grid
+        {
+            Width = 22,
+            Height = 22,
+            Margin = new Thickness(4, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
+        var closingRing = new ProgressRing
+        {
+            Width = 16,
+            Height = 16,
+            MinWidth = 0,
+            MinHeight = 0,
+            IsActive = false,
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var closedBadge = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = BuildVectorIcon("M5,13 L9.5,17.5 L19,7.5", "SuccessBrush", 11)
+        };
+        var errorBadge = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = BuildVectorIcon("M12,7 V13.5 M12,17 V17.3", "DangerBrush", 11)
+        };
+        liveIndicatorHost.Children.Add(closingRing);
+        liveIndicatorHost.Children.Add(closedBadge);
+        liveIndicatorHost.Children.Add(errorBadge);
+        Grid.SetColumn(liveIndicatorHost, 2);
+        grid.Children.Add(liveIndicatorHost);
+
+        outerGrid.Children.Add(grid);
+        rootBorder.Child = outerGrid;
+
+        return new WorkspaceAppTileControls
+        {
+            Group = group,
+            RootBorder = rootBorder,
+            AccentRail = accentRail,
+            IconBox = iconBox,
+            IconImage = iconImage,
+            FallbackGlyph = fallbackGlyph,
+            NameText = nameText,
+            StatusPill = statusPill,
+            StatusPillText = statusPillText,
+            CategoryText = categoryText,
+            LiveIndicatorHost = liveIndicatorHost,
+            ClosingRing = closingRing,
+            ClosedBadge = closedBadge,
+            ErrorBadge = errorBadge
+        };
+    }
+
+    private static UIElement BuildCategoryFallbackGlyph(CleanupAppGroup group)
+    {
+        string strokeBrush = group.IsProhibited ? "DangerBrush" : "InkSecondaryBrush";
+        string pathData = group.CategoryLabel switch
+        {
+            // Remote screen / cast monitor
+            "Remote access" => "M3,5.5 H21 V16.5 H3 Z M8.5,20 H15.5 M12,16.5 V20 M8.5,11 L11,13.5 L15.5,9",
+            // AI assistant sparkle
+            "AI assistant" => "M12,3 L14.4,9.6 L21,12 L14.4,14.4 L12,21 L9.6,14.4 L3,12 L9.6,9.6 Z",
+            // Screen capture / overlay lens
+            "Screen overlay" or "Screen capture" => "M4,7 H20 V17 H4 Z M12,9.5 A2.5,2.5 0 1,1 11.99,9.5 Z",
+            // Phone sync
+            "Phone sync" => "M7,3 H17 V21 H7 Z M10.5,18 H13.5",
+            // Terminal prompt
+            "Terminal" => "M4,6 H20 V18 H4 Z M7.5,10 L10.5,12 L7.5,14 M12.5,14 H16",
+            // Developer code brackets
+            "Developer tool" => "M9,8 L5,12 L9,16 M15,8 L19,12 L15,16 M13,6 L11,18",
+            // Runtime / service layers
+            "Runtime service" => "M12,4 L20,8.5 L12,13 L4,8.5 Z M4,13 L12,17.5 L20,13",
+            // Browser globe
+            "Web browser" => "M12,3 A9,9 0 1,1 11.99,3 Z M3.5,12 H20.5 M12,3 C14.8,6 14.8,18 12,21 C9.2,18 9.2,6 12,3",
+            // Default clean desktop window
+            _ => "M4,5.5 H20 V18.5 H4 Z M4,9.5 H20"
+        };
+
+        return BuildVectorIcon(pathData, strokeBrush, 17, strokeThickness: 1.85);
+    }
+
+    private static Viewbox BuildVectorIcon(string pathData, string strokeBrushKey, double size, double strokeThickness = 2.4)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        var path = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = KlyroThemeManager.ResolveBrush(strokeBrushKey),
+            StrokeThickness = strokeThickness,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), pathData)
+        };
+        canvas.Children.Add(path);
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = canvas
+        };
+    }
+
+    private void ApplyWorkspaceTileStage(WorkspaceAppTileControls tile, CleanupItemStage stage)
+    {
+        _workspaceTileStages[tile.Group.AppKey] = stage;
+
+        bool isLightEffective = this.RequestedTheme == ElementTheme.Light ||
+                                (this.RequestedTheme == ElementTheme.Default && !KlyroThemeManager.IsDark);
+
+        tile.IconBox.Background = KlyroThemeManager.ResolveBrush(isLightEffective ? "SurfaceBgBrush" : "ShellBgBrush");
+        tile.IconBox.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+        tile.NameText.Foreground = KlyroThemeManager.ResolveBrush("InkPrimaryBrush");
+        tile.CategoryText.Foreground = KlyroThemeManager.ResolveBrush("InkMutedBrush");
+        tile.ClosingRing.Foreground = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+        tile.ClosedBadge.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+        tile.ErrorBadge.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+
+        tile.ClosingRing.IsActive = false;
+        tile.ClosingRing.Visibility = Visibility.Collapsed;
+        tile.ClosedBadge.Visibility = Visibility.Collapsed;
+        tile.ErrorBadge.Visibility = Visibility.Collapsed;
+        tile.LiveIndicatorHost.Visibility = Visibility.Collapsed;
+        tile.AccentRail.Visibility = Visibility.Collapsed;
+
+        switch (stage)
+        {
+            case CleanupItemStage.Closing:
+                tile.RootBorder.Background = KlyroThemeManager.ResolveBrush("CheckingSurfaceBrush");
+                tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+                tile.AccentRail.Background = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+                tile.AccentRail.Visibility = Visibility.Visible;
+                tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+                tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+                tile.StatusPillText.Text = "Closing";
+                tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+                tile.LiveIndicatorHost.Visibility = Visibility.Visible;
+                tile.ClosingRing.Visibility = Visibility.Visible;
+                tile.ClosingRing.IsActive = true;
+                break;
+
+            case CleanupItemStage.Closed:
+                tile.RootBorder.Background = KlyroThemeManager.ResolveBrush("SuccessSurfaceBrush");
+                tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
+                tile.AccentRail.Background = KlyroThemeManager.ResolveBrush("SuccessBrush");
+                tile.AccentRail.Visibility = Visibility.Visible;
+                tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+                tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("SuccessBorderBrush");
+                tile.StatusPillText.Text = "Closed";
+                tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush("SuccessTextStrongBrush");
+                tile.LiveIndicatorHost.Visibility = Visibility.Visible;
+                tile.ClosedBadge.Visibility = Visibility.Visible;
+                break;
+
+            case CleanupItemStage.RequiresElevation:
+                tile.RootBorder.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+                tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBrush");
+                tile.AccentRail.Background = KlyroThemeManager.ResolveBrush("DangerBrush");
+                tile.AccentRail.Visibility = Visibility.Visible;
+                tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+                tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBrush");
+                tile.StatusPillText.Text = "Admin";
+                tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+                tile.LiveIndicatorHost.Visibility = Visibility.Visible;
+                tile.ErrorBadge.Visibility = Visibility.Visible;
+                break;
+
+            case CleanupItemStage.Failed:
+                tile.RootBorder.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+                tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                tile.AccentRail.Background = KlyroThemeManager.ResolveBrush("DangerBrush");
+                tile.AccentRail.Visibility = Visibility.Visible;
+                tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+                tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                tile.StatusPillText.Text = "Active";
+                tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+                tile.LiveIndicatorHost.Visibility = Visibility.Visible;
+                tile.ErrorBadge.Visibility = Visibility.Visible;
+                break;
+
+            case CleanupItemStage.Pending:
+            default:
+                // Serene neutral card surface for ALL apps — semantic color lives crisply in the badge pill & slender accent rail
+                tile.RootBorder.Background = KlyroThemeManager.ResolveBrush(isLightEffective ? "ShellBgBrush" : "ElevatedSurfaceBrush");
+                if (tile.Group.IsProhibited)
+                {
+                    tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                    tile.AccentRail.Background = KlyroThemeManager.ResolveBrush("DangerBrush");
+                    tile.AccentRail.Visibility = Visibility.Visible;
+                    tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("DangerSurfaceBrush");
+                    tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("DangerBorderBrush");
+                    tile.StatusPillText.Text = "Restricted";
+                    tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+                }
+                else
+                {
+                    tile.RootBorder.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+                    tile.StatusPill.Background = KlyroThemeManager.ResolveBrush("SurfaceBgBrush");
+                    tile.StatusPill.BorderBrush = KlyroThemeManager.ResolveBrush("LineBorderBrush");
+                    tile.StatusPillText.Text = tile.Group.HasVisibleWindow ? "Open" : "Background";
+                    tile.StatusPillText.Foreground = KlyroThemeManager.ResolveBrush(tile.Group.HasVisibleWindow ? "InkSecondaryBrush" : "InkMutedBrush");
+                }
+                break;
+        }
+    }
+
+    private async Task LoadWorkspaceAppIconsAsync(IReadOnlyList<CleanupAppGroup> groups, int seq)
+    {
+        try
+        {
+            var extracted = await Task.Run(() =>
+            {
+                var map = new Dictionary<string, ExtractedAppIconPayload?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var g in groups)
+                {
+                    if (!string.IsNullOrWhiteSpace(g.PrimaryExecutablePath))
+                    {
+                        map[g.AppKey] = AppIconExtractor.ExtractLogo(g.PrimaryExecutablePath);
+                    }
+                }
+                return map;
+            });
+
+            if (seq != _workspaceIconLoadSeq) return;
+
+            foreach (var kvp in extracted)
+            {
+                if (seq != _workspaceIconLoadSeq) return;
+                if (kvp.Value == null || !kvp.Value.HasIcon) continue;
+                if (!_workspaceTileMap.TryGetValue(kvp.Key, out var tile)) continue;
+
+                var imgSource = await AppIconExtractor.CreateImageSourceOnUiThreadAsync(kvp.Value);
+                if (imgSource != null && seq == _workspaceIconLoadSeq)
+                {
+                    tile.IconImage.Source = imgSource;
+                    tile.IconImage.Visibility = Visibility.Visible;
+                    tile.FallbackGlyph.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            PageLog($"LoadWorkspaceAppIconsAsync error: {ex.Message}");
+        }
+    }
+
+    private async void WorkspaceCloseAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCleaningWorkspace) return;
+        if (_currentCleanupGroups.Count == 0)
+        {
+            await TransitionToPreflightCheckingAsync(WorkspaceCleanupStateGrid);
+            return;
+        }
+
+        _isCleaningWorkspace = true;
+        _workspaceCleanupCts?.Cancel();
+        _workspaceCleanupCts = new CancellationTokenSource();
+        var ct = _workspaceCleanupCts.Token;
+
+        WorkspaceElevationBar.Visibility = Visibility.Collapsed;
+        WorkspaceCloseAllButton.IsEnabled = false;
+        WorkspaceMinimizeButton.IsEnabled = false;
+        WorkspaceBackButton.IsEnabled = false;
+        WorkspaceRefreshButton.IsEnabled = false;
+        WorkspaceCloseAllSpinner.Visibility = Visibility.Visible;
+        WorkspaceCloseAllSpinner.IsActive = true;
+        WorkspaceCloseAllLabel.Text = "Closing apps...";
+        WorkspaceCountBadge.Visibility = Visibility.Collapsed;
+        WorkspaceRestrictedBadge.Visibility = Visibility.Collapsed;
+        WorkspaceReadyBadge.Visibility = Visibility.Collapsed;
+        WorkspaceSummaryLabel.Text = $"Closing 0 of {_currentCleanupGroups.Count} apps...";
+        WorkspaceSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("CheckingAccentBrush");
+
+        try
+        {
+            var targetsSnapshot = _currentCleanupGroups.ToList();
+            var progress = new Progress<CleanupProgressUpdate>(update =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_workspaceTileMap.TryGetValue(update.AppKey, out var tile))
+                    {
+                        ApplyWorkspaceTileStage(tile, update.Stage);
+                    }
+                    if (update.CompletedCount > 0)
+                    {
+                        WorkspaceSummaryLabel.Text = $"Closing {update.CompletedCount} of {update.TotalCount} apps...";
+                    }
+                });
+            });
+
+            var result = await Task.Run(
+                () => _workspaceCleanupService.CloseAllTargetsAsync(targetsSnapshot, progress, ct),
+                ct);
+
+            PageLog($"Workspace cleanup execution finished: closed={result.ClosedGroups.Count}, elevationNeeded={result.FailedElevationGroups.Count}, remaining={result.RemainingGroups.Count}, terminatedProcs={result.TotalProcessesTerminated}.");
+
+            // Brief 200ms verification pass to catch auto-respawning background services
+            await Task.Delay(200, ct);
+            var verifyScan = await Task.Run(() => _workspaceCleanupService.ScanWorkspace(), ct);
+
+            if (result.AllClear && verifyScan.IsWorkspaceClean)
+            {
+                WorkspaceCloseAllSpinner.IsActive = false;
+                WorkspaceCloseAllSpinner.Visibility = Visibility.Collapsed;
+                WorkspaceCloseAllLabel.Text = "Workspace clean";
+                UpdateWorkspaceSummaryHeader(0, 0);
+
+                // Brief visual confirmation, then AUTO-ADVANCE straight into 5-step preflight checks (zero manual Continue click!)
+                await Task.Delay(AnimationsAllowed ? 500 : 150, ct);
+                _isCleaningWorkspace = false;
+                await TransitionToPreflightCheckingAsync(WorkspaceCleanupStateGrid);
+                return;
+            }
+
+            if (result.FailedElevationGroups.Count > 0)
+            {
+                _currentElevationGroups = result.FailedElevationGroups.ToList();
+                string names = string.Join(", ", _currentElevationGroups.Select(g => g.DisplayName));
+                WorkspaceElevationTitleText.Text = "Administrator permission needed";
+                WorkspaceElevationBodyText.Text = $"{names} is protected by Windows. Approve administrator permission to close it cleanly before starting.";
+                WorkspaceElevationBar.Visibility = Visibility.Visible;
+                WorkspaceSummaryLabel.Text = "Action required";
+                WorkspaceSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+                WorkspaceRestrictedBadgeText.Text = $"{_currentElevationGroups.Count} admin needed";
+                WorkspaceRestrictedBadge.Visibility = Visibility.Visible;
+                WorkspaceCloseAllLabel.Text = "Retry Close Remaining Apps";
+            }
+            else if (!verifyScan.IsWorkspaceClean)
+            {
+                // Some app respawned or stayed open — refresh list to show only what remains
+                RenderWorkspaceCleanupScan(verifyScan);
+                WorkspaceCloseAllLabel.Text = "Close Remaining Apps & Start Check";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            PageLog("Workspace cleanup cancelled.");
+        }
+        catch (Exception ex)
+        {
+            PageLog($"WorkspaceCloseAllButton_Click error: {ex.Message}");
+            WorkspaceSummaryLabel.Text = "Unable to close all apps. Click Refresh to re-scan.";
+            WorkspaceSummaryLabel.Foreground = KlyroThemeManager.ResolveBrush("DangerTextStrongBrush");
+            WorkspaceCloseAllLabel.Text = "Close All Apps & Start Check";
+        }
+        finally
+        {
+            WorkspaceCloseAllSpinner.IsActive = false;
+            WorkspaceCloseAllSpinner.Visibility = Visibility.Collapsed;
+            WorkspaceCloseAllButton.IsEnabled = true;
+            WorkspaceMinimizeButton.IsEnabled = true;
+            WorkspaceBackButton.IsEnabled = true;
+            WorkspaceRefreshButton.IsEnabled = true;
+            _isCleaningWorkspace = false;
+        }
+    }
+
+    private async void WorkspaceElevateCloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCleaningWorkspace) return;
+
+        var pids = _currentElevationGroups
+            .SelectMany(g => g.ProcessIds)
+            .Distinct()
+            .Where(p => p > 4)
+            .ToList();
+
+        if (pids.Count == 0)
+        {
+            await RefreshWorkspaceScanAsync(autoAdvanceIfClean: true);
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            exePath = Process.GetCurrentProcess().MainModule?.FileName;
+        }
+        if (string.IsNullOrWhiteSpace(exePath)) return;
+
+        _isCleaningWorkspace = true;
+        WorkspaceElevateCloseButton.IsEnabled = false;
+        WorkspaceCloseAllButton.IsEnabled = false;
+        WorkspaceRescanAfterElevationButton.IsEnabled = false;
+        WorkspaceElevateCloseLabel.Text = "Waiting for approval...";
+
+        try
+        {
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.AllowPreExamBackgrounding = true;
+            }
+
+            PageLog($"Launching elevated safety-armored cleanup for PIDs: [{string.Join(",", pids)}]");
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = $"--elevated-cleanup --pids {string.Join(",", pids)}",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc != null)
+            {
+                await proc.WaitForExitAsync();
+                PageLog($"Elevated cleanup process exited with code {proc.ExitCode}.");
+            }
+
+            // Allow stopped Windows remote watchdog services 350ms to finish winding down
+            await Task.Delay(350);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            PageLog("User cancelled UAC administrator elevation prompt.");
+            WorkspaceElevationBodyText.Text = "Administrator approval was cancelled. Close the highlighted app manually or click Close with Admin Permission to try again.";
+        }
+        catch (Exception ex)
+        {
+            PageLog($"Elevated cleanup launch failed: {ex.Message}");
+            WorkspaceElevationBodyText.Text = $"Unable to request administrator permission ({ex.Message}). Close the app manually and click Re-scan.";
+        }
+        finally
+        {
+            if (MainWindow.CurrentInstance != null)
+            {
+                MainWindow.CurrentInstance.AllowPreExamBackgrounding = false;
+            }
+            WorkspaceElevateCloseLabel.Text = "Close with Admin Permission";
+            WorkspaceElevateCloseButton.IsEnabled = true;
+            WorkspaceCloseAllButton.IsEnabled = true;
+            WorkspaceRescanAfterElevationButton.IsEnabled = true;
+            _isCleaningWorkspace = false;
+        }
+
+        await RefreshWorkspaceScanAsync(autoAdvanceIfClean: true);
+    }
+
+    private void WorkspaceMinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        PageLog("Minimize to Save Work clicked on Workspace Cleanup screen.");
+        _returnedFromMinimizeForSave = true;
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.AllowPreExamBackgrounding = true;
+            MainWindow.CurrentInstance.MinimizeWindow();
+        }
+    }
+
+    private async void WorkspaceRefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCleaningWorkspace || _isScanningWorkspace) return;
+        await RefreshWorkspaceScanAsync(autoAdvanceIfClean: true);
+    }
+
+    private async Task RefreshWorkspaceScanAsync(bool autoAdvanceIfClean)
+    {
+        if (_isScanningWorkspace || _isCleaningWorkspace) return;
+        _isScanningWorkspace = true;
+        WorkspaceRefreshButton.IsEnabled = false;
+        WorkspaceSummaryLabel.Text = "Re-scanning open apps...";
+
+        try
+        {
+            var scan = await Task.Run(() => _workspaceCleanupService.ScanWorkspace());
+            PageLog($"Workspace re-scan complete: targetApps={scan.Groups.Count}, prohibited={scan.ProhibitedGroupCount}.");
+
+            if (scan.IsWorkspaceClean)
+            {
+                UpdateWorkspaceSummaryHeader(0, 0);
+                if (autoAdvanceIfClean)
+                {
+                    await Task.Delay(AnimationsAllowed ? 450 : 150);
+                    await TransitionToPreflightCheckingAsync(WorkspaceCleanupStateGrid);
+                }
+                return;
+            }
+
+            RenderWorkspaceCleanupScan(scan);
+        }
+        catch (Exception ex)
+        {
+            PageLog($"RefreshWorkspaceScanAsync error: {ex.Message}");
+        }
+        finally
+        {
+            WorkspaceRefreshButton.IsEnabled = true;
+            _isScanningWorkspace = false;
+        }
+    }
+
+    private async void WorkspaceBackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCleaningWorkspace) return;
+        PageLog("Back clicked on Workspace Cleanup screen. Returning to Screen 5 (Prepare Environment).");
+        _workspaceCleanupCts?.Cancel();
+        _returnedFromMinimizeForSave = false;
+        if (MainWindow.CurrentInstance != null)
+        {
+            MainWindow.CurrentInstance.AllowPreExamBackgrounding = false;
+        }
+        await AnimateStateTransitionAsync(WorkspaceCleanupStateGrid, PreflightPrepareStateGrid);
     }
 
     private void ApplyPreflightSummaryState(string state)
@@ -3425,6 +4469,8 @@ public sealed partial class LaunchPage : Page
         Klyro.Core.Security.RemoteAccess.DetectionCategory category = Klyro.Core.Security.RemoteAccess.DetectionCategory.WindowsRemoteDesktop)
     {
         PageLog($"Showing Environment Security Violation screen ({category}). Details: {details}");
+        WorkspaceCleanupStateGrid.Visibility = Visibility.Collapsed;
+        WorkspaceCleanupStateGrid.Opacity = 0.0;
         PreflightCheckingStateGrid.Visibility = Visibility.Collapsed;
         PreflightCheckingStateGrid.Opacity = 0.0;
 

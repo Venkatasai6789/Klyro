@@ -60,6 +60,11 @@ public sealed partial class MainWindow : Window
     public static MainWindow? CurrentInstance { get; private set; }
     public IntPtr WindowHandle { get; private set; }
     public bool IsCaptureShieldEnabled { get; private set; }
+    /// <summary>
+    /// Allows temporary deactivation/minimizing ONLY during pre-exam LaunchPage actions
+    /// (e.g., "Minimize to Save Work" or Windows UAC elevation prompt). Ignored during active exams.
+    /// </summary>
+    public bool AllowPreExamBackgrounding { get; set; }
 
     public event EventHandler<WindowActivatedEventArgs>? WindowActivated;
     public event EventHandler<ExternalFocusLostEventArgs>? ExternalFocusLost;
@@ -162,6 +167,7 @@ public sealed partial class MainWindow : Window
             a.Equals("--account-connected", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--screen5", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--preflight-prepare", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--screen-cleanup", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--screen6", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--preflight-checking", StringComparison.OrdinalIgnoreCase));
         _isFirstRun = forceFirstRun || !_onboardingStore.IsFirstRunCompleted();
@@ -255,14 +261,17 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (AppWindow.Presenter is OverlappedPresenter op)
+            if (AppWindow.Presenter is OverlappedPresenter op && op.IsMinimizable)
             {
                 op.Minimize();
             }
             else
             {
-                var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-                ShowWindow(hWnd, SW_MINIMIZE);
+                var hWnd = WindowHandle != IntPtr.Zero ? WindowHandle : WinRT.Interop.WindowNative.GetWindowHandle(this);
+                if (hWnd != IntPtr.Zero)
+                {
+                    ShowWindow(hWnd, SW_MINIMIZE);
+                }
             }
         }
         catch { }
@@ -427,6 +436,12 @@ public sealed partial class MainWindow : Window
                 }
             }
 
+            // Allow intentional pre-exam minimizing ("Minimize to Save Work") or UAC consent prompt on LaunchPage only
+            if (RootFrame.Content is not MainPage && AllowPreExamBackgrounding)
+            {
+                return;
+            }
+
             // Security lockdown: prevent backgrounding or minimizing caused by gestures or external prompts
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, async () =>
             {
@@ -456,6 +471,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
+            AllowPreExamBackgrounding = false;
             _keyboardHook.ResetModifierTracking();
             if (RootFrame.Content is MainPage && !_isFullScreenConfigured)
             {
