@@ -49,7 +49,17 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    private const uint WDA_NONE = 0x00000000;
+    private const uint WDA_MONITOR = 0x00000001;
+    private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
     public static MainWindow? CurrentInstance { get; private set; }
+    public IntPtr WindowHandle { get; private set; }
+    public bool IsCaptureShieldEnabled { get; private set; }
 
     public event EventHandler<WindowActivatedEventArgs>? WindowActivated;
     public event EventHandler<ExternalFocusLostEventArgs>? ExternalFocusLost;
@@ -71,6 +81,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        try { SetCaptureShield(false); } catch { }
+        try { _keyboardHook.EnforceSyntheticInputGuard = false; } catch { }
         try { _touchpadGestureGuard.Disable(restoreRegistryAndShell: false); } catch { }
         try { _keyboardHook.UninstallHook(restoreSystemSettings: false, refreshShell: false); } catch { }
         try { WindowsSystemStateGuard.Default.RestoreAllRestrictions(refreshShell: true); } catch { }
@@ -114,6 +126,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            WindowHandle = hWnd;
             if (hWnd != IntPtr.Zero)
             {
                 SetWindowText(hWnd, Program.WindowTitle);
@@ -290,6 +303,40 @@ public sealed partial class MainWindow : Window
         catch { }
     }
 
+    /// <summary>
+    /// Layer 2 Universal Content Shield: Instructs the Windows DWM compositor to render Klyro's
+    /// exam window as solid black/invisible in all screen capture, screen recording, and remote
+    /// desktop streams (vivo Office Kit, OBS, ShadowPlay, Meet, DXGI/WGC, custom scripts).
+    /// </summary>
+    public void SetCaptureShield(bool enabled)
+    {
+        try
+        {
+            var hWnd = WindowHandle != IntPtr.Zero ? WindowHandle : WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (hWnd == IntPtr.Zero) return;
+            WindowHandle = hWnd;
+
+            if (enabled)
+            {
+                bool ok = SetWindowDisplayAffinity(hWnd, WDA_EXCLUDEFROMCAPTURE);
+                if (!ok)
+                {
+                    ok = SetWindowDisplayAffinity(hWnd, WDA_MONITOR);
+                }
+                IsCaptureShieldEnabled = ok;
+            }
+            else
+            {
+                SetWindowDisplayAffinity(hWnd, WDA_NONE);
+                IsCaptureShieldEnabled = false;
+            }
+        }
+        catch
+        {
+            IsCaptureShieldEnabled = false;
+        }
+    }
+
     public void NavigateToAssessmentView()
     {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
@@ -300,6 +347,7 @@ public sealed partial class MainWindow : Window
                 _isFullScreenConfigured = false;
                 ConfigureFullScreenExamMode();
                 ReassertBrowserInputLockdown();
+                SetCaptureShield(true);
             }
             catch (Exception ex)
             {
@@ -316,6 +364,8 @@ public sealed partial class MainWindow : Window
             try
             {
                 _isFullScreenConfigured = false;
+                SetCaptureShield(false);
+                _keyboardHook.EnforceSyntheticInputGuard = false;
                 try
                 {
                     if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)

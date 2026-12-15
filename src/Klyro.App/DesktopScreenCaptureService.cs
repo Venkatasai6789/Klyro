@@ -52,6 +52,17 @@ public static class DesktopScreenCaptureService
     [DllImport("user32.dll")]
     private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowDisplayAffinity(IntPtr hWnd, out uint pdwAffinity);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
 
@@ -97,12 +108,17 @@ public static class DesktopScreenCaptureService
 
     /// <summary>
     /// Captures Display 1 (and Display 2 when multiple monitors are active) entirely off the UI thread.
-    /// Returns null only if GDI capture is unavailable on the current desktop session.
+    /// If Klyro's Layer 2 WDA_EXCLUDEFROMCAPTURE content shield is active on captureShieldWindowHandle,
+    /// temporarily lifts it for a single DWM frame (~16ms) during BitBlt and restores it immediately so
+    /// external viewers see black while Super Admin / Faculty Admin receive crisp complete forensic proof.
     /// </summary>
-    public static Task<CapturedEvidenceFrame?> CaptureAllDisplaysAsync()
+    public static Task<CapturedEvidenceFrame?> CaptureAllDisplaysAsync(IntPtr captureShieldWindowHandle = default)
     {
         return Task.Run(async () =>
         {
+            uint previousAffinity = 0;
+            bool affinityTemporarilyLifted = false;
+
             try
             {
                 long capturedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -118,15 +134,40 @@ public static class DesktopScreenCaptureService
                     .Select((m, idx) => $"{(m.IsPrimary ? "Primary" : $"Display {idx + 1}")} {m.Width}x{m.Height}")
                     .ToList();
 
+                // Briefly suspend WDA_EXCLUDEFROMCAPTURE for ~16ms so BitBlt captures full forensic proof
+                if (captureShieldWindowHandle != IntPtr.Zero &&
+                    GetWindowDisplayAffinity(captureShieldWindowHandle, out previousAffinity) &&
+                    previousAffinity != 0)
+                {
+                    if (SetWindowDisplayAffinity(captureShieldWindowHandle, 0))
+                    {
+                        affinityTemporarilyLifted = true;
+                        try { DwmFlush(); DwmFlush(); } catch { }
+                    }
+                }
+
                 // Capture Display 1 + optional Display 2 immediately back-to-back (~15-35ms total)
                 // so both monitors reflect the exact same instant before any restriction overlay shows.
-                var primaryRaw = CaptureMonitorBgra(monitors[0]);
+                RawMonitorCapture? primaryRaw;
+                RawMonitorCapture? secondaryRaw;
+                try
+                {
+                    primaryRaw = CaptureMonitorBgra(monitors[0]);
+                    secondaryRaw = (primaryRaw != null && hasDual) ? CaptureMonitorBgra(monitors[1]) : null;
+                }
+                finally
+                {
+                    if (affinityTemporarilyLifted && captureShieldWindowHandle != IntPtr.Zero)
+                    {
+                        try { SetWindowDisplayAffinity(captureShieldWindowHandle, previousAffinity); } catch { }
+                        affinityTemporarilyLifted = false;
+                    }
+                }
+
                 if (primaryRaw == null)
                 {
                     return null;
                 }
-
-                RawMonitorCapture? secondaryRaw = hasDual ? CaptureMonitorBgra(monitors[1]) : null;
 
                 // Adaptive JPEG compression targets keeping total document fast & strictly under Firestore rules
                 int maxWidth = secondaryRaw != null ? 1024 : 1280;
@@ -171,6 +212,10 @@ public static class DesktopScreenCaptureService
             }
             catch
             {
+                if (affinityTemporarilyLifted && captureShieldWindowHandle != IntPtr.Zero)
+                {
+                    try { SetWindowDisplayAffinity(captureShieldWindowHandle, previousAffinity); } catch { }
+                }
                 return null;
             }
         });

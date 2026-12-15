@@ -24,14 +24,17 @@ public interface ISecurityPolicyEvaluator
 /// Authoritative evaluator for environment security policy.
 /// Synthesizes Windows remote session signals, remote-control processes, and accessibility exemptions.
 /// </summary>
-public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
+public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator, IDisposable
 {
     private readonly RemoteSessionDetector _sessionDetector;
     private readonly RemoteControlProcessDetector _processDetector;
     private readonly WindowBannerDetector _bannerDetector;
     private readonly VirtualMachineDetector? _vmDetector;
     private readonly DisplayMonitorDetector? _displayDetector;
+    private readonly VirtualDisplayDetector? _virtualDisplayDetector;
     private readonly StealthOverlayDetector? _overlayDetector;
+    private readonly HeuristicRemoteProcessDetector? _heuristicNetworkDetector;
+    private readonly GpuVideoEncodeDetector? _gpuEncodeDetector;
     private readonly bool _strictDaemonBlocking;
 
     public SecurityPolicyEvaluator(
@@ -41,7 +44,10 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
         bool strictDaemonBlocking = false,
         VirtualMachineDetector? vmDetector = null,
         DisplayMonitorDetector? displayDetector = null,
-        StealthOverlayDetector? overlayDetector = null)
+        StealthOverlayDetector? overlayDetector = null,
+        VirtualDisplayDetector? virtualDisplayDetector = null,
+        HeuristicRemoteProcessDetector? heuristicNetworkDetector = null,
+        GpuVideoEncodeDetector? gpuEncodeDetector = null)
     {
         _sessionDetector = sessionDetector ?? new RemoteSessionDetector();
         _processDetector = processDetector ?? new RemoteControlProcessDetector();
@@ -49,17 +55,20 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
         _strictDaemonBlocking = strictDaemonBlocking;
         _vmDetector = vmDetector;
         _displayDetector = displayDetector;
+        _virtualDisplayDetector = virtualDisplayDetector;
         _overlayDetector = overlayDetector;
+        _heuristicNetworkDetector = heuristicNetworkDetector;
+        _gpuEncodeDetector = gpuEncodeDetector;
     }
 
     /// <summary>
-    /// Creates the full production runtime evaluator with all 6 hardware, OS, display, and overlay layers enabled:
-    /// Virtual Machine (VirtualBox/VMware/QEMU/Parallels), Windows RDP/Remote Sessions, Remote Control & Screen Recording
-    /// processes, Screen-Sharing Banners, Multi-Monitor / Dual Screen, and WDA_EXCLUDEFROMCAPTURE Stealth Overlays.
+    /// Creates the full production runtime evaluator with all hardware, OS, display, overlay,
+    /// zero-day network remote-process heuristic, virtual display, and optional GPU video-encoder layers enabled.
     /// </summary>
     public static SecurityPolicyEvaluator CreateForRuntime(
         SecurityOptions? securityOptions = null,
-        bool strictDaemonBlocking = false)
+        bool strictDaemonBlocking = false,
+        bool enableGpuEncodeMonitor = false)
     {
         return new SecurityPolicyEvaluator(
             sessionDetector: new RemoteSessionDetector(allowDisconnectedSessions: securityOptions?.AllowDisconnectedSessions ?? false),
@@ -70,7 +79,10 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
             strictDaemonBlocking: strictDaemonBlocking,
             vmDetector: new VirtualMachineDetector(),
             displayDetector: new DisplayMonitorDetector(),
-            overlayDetector: new StealthOverlayDetector());
+            overlayDetector: new StealthOverlayDetector(),
+            virtualDisplayDetector: new VirtualDisplayDetector(),
+            heuristicNetworkDetector: new HeuristicRemoteProcessDetector(),
+            gpuEncodeDetector: enableGpuEncodeMonitor ? new GpuVideoEncodeDetector() : null);
     }
 
     public RemoteAccessDetectionResult EvaluateCompliance()
@@ -92,7 +104,7 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
             return sessionResult;
         }
 
-        // 2. Layer B: Prohibited Remote Control, Screen Sharing & Screen Recording Applications
+        // 2. Layer B: Prohibited Remote Control, OEM Phone-PC Suites, Screen Sharing & Screen Recording Applications
         bool hasSessionMetric = sessionResult.Category == DetectionCategory.WindowsRemoteDesktop;
         var processResult = _processDetector.Evaluate(hasActiveRemoteSessionMetric: hasSessionMetric);
         if (processResult.Decision == SecurityPolicyDecision.ConfirmedViolation)
@@ -107,13 +119,22 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
             return bannerResult;
         }
 
-        // 4. Layer D: Multiple / Extended Displays (Dual Screen)
+        // 4. Layer D: Multiple / Extended Displays (Dual Screen) & Software Virtual/Indirect Displays (IDD)
         if (_displayDetector != null)
         {
             var displayResult = _displayDetector.Evaluate();
             if (displayResult.Decision == SecurityPolicyDecision.ConfirmedViolation)
             {
                 return displayResult;
+            }
+        }
+
+        if (_virtualDisplayDetector != null)
+        {
+            var virtualDisplayResult = _virtualDisplayDetector.Evaluate();
+            if (virtualDisplayResult.Decision == SecurityPolicyDecision.ConfirmedViolation)
+            {
+                return virtualDisplayResult;
             }
         }
 
@@ -127,7 +148,27 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
             }
         }
 
-        // 6. Monitor availability check
+        // 6. Layer F: Zero-Day Active-Socket Heuristic for Unknown Remote-Control / Screen-Mirroring Agents
+        if (_heuristicNetworkDetector != null)
+        {
+            var heuristicResult = _heuristicNetworkDetector.Evaluate();
+            if (heuristicResult.Decision == SecurityPolicyDecision.ConfirmedViolation)
+            {
+                return heuristicResult;
+            }
+        }
+
+        // 7. Layer G: Universal GPU Hardware Video-Encoder Monitor (sustained encoding across 2 ticks)
+        if (_gpuEncodeDetector != null)
+        {
+            var gpuResult = _gpuEncodeDetector.Evaluate();
+            if (gpuResult.Decision == SecurityPolicyDecision.ConfirmedViolation)
+            {
+                return gpuResult;
+            }
+        }
+
+        // 8. Monitor availability check
         if (sessionResult.Decision == SecurityPolicyDecision.MonitorUnavailable)
         {
             return sessionResult;
@@ -184,5 +225,10 @@ public sealed class SecurityPolicyEvaluator : ISecurityPolicyEvaluator
             default:
                 return PolicyEnforcementAction.Permit;
         }
+    }
+
+    public void Dispose()
+    {
+        _gpuEncodeDetector?.Dispose();
     }
 }

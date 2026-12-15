@@ -85,7 +85,9 @@ public sealed class SecurityWatchdog : IDisposable
         }
         else
         {
-            _policyEvaluator = SecurityPolicyEvaluator.CreateForRuntime(securityOptions);
+            _policyEvaluator = SecurityPolicyEvaluator.CreateForRuntime(
+                securityOptions,
+                enableGpuEncodeMonitor: true);
         }
     }
 
@@ -234,5 +236,6 @@ public sealed class SecurityWatchdog : IDisposable
 
         _wakeUpEvent.Dispose();
         _cts.Dispose();
+        _policyEvaluator.Dispose();
     }
 }

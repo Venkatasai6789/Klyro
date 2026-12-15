@@ -39,7 +39,40 @@ public sealed class RemoteControlProcessDetector
         "realvnc",
         "sunshine",
         "moonlight",
-        "meshagent"
+        "meshagent",
+        // OEM & Regional Phone-to-PC / Cross-Device Remote Control Suites
+        "v_remote_service",                // vivo Office Kit / vivo PC Suite remote control
+        "v_file_drag",                     // vivo Office Kit active remote bridge
+        "vivopcsuite",
+        "vivoofficekit",
+        "todesk",                          // ToDesk Remote Desktop
+        "todeskd",
+        "sunloginclient",                  // Oray Sunlogin Remote
+        "orayremote",
+        "deskin",                          // DeskIn Remote Desktop
+        "hoptodesk",                       // HopToDesk
+        "nomachine",                       // NoMachine
+        "nxnode",
+        "nxplayer",
+        "awesun",                          // AweSun Remote
+        "raylink",                         // RayLink Remote
+        "zohoassist",                      // Zoho Assist
+        "screenconnect",                   // ConnectWise ScreenConnect
+        "dwagent",                         // DWService
+        "remotepc",                        // RemotePC
+        "scrcpy",                          // Android scrcpy mirror/control
+        "airdroid",                        // AirDroid
+        "apowermirror",                    // ApowerMirror
+        "letsview",                        // LetsView
+        "spacedesk",                       // Spacedesk
+        "duet",                            // Duet Display
+        "glidex",                          // ASUS GlideX interactive client
+        "samsungflow",                     // Samsung Flow
+        "huaweishare",                     // Huawei Multi-Screen Collaboration
+        "oplusconnect",                    // OPPO / OnePlus O+ Connect
+        "smartconnect",                    // Lenovo / Motorola Smart Connect
+        "readyfor",                        // Motorola Ready For
+        "intelunison"                      // Intel Unison
     };
 
     private static readonly HashSet<string> RemoteServiceDaemons = new(StringComparer.OrdinalIgnoreCase)
@@ -47,7 +80,13 @@ public sealed class RemoteControlProcessDetector
         "remoting_host",                    // Chrome Remote Desktop host
         "remoting_native_messaging_host",   // Chrome Remote Desktop helper
         "teamviewer_service",
-        "ultraviewer_service"
+        "ultraviewer_service",
+        "v_remote_watch",                   // vivo Office Kit Session 0 watchdog service
+        "todesk_service",
+        "sunloginservice",
+        "glidexremoteservice",              // ASUS GlideX Session 0 daemon (idle on ASUS laptops)
+        "spacedeskservice",
+        "anydesk_service"
     };
 
     private static readonly HashSet<string> KnownScreenSharingApps = new(StringComparer.OrdinalIgnoreCase)

@@ -5,6 +5,13 @@ using System.Threading;
 
 namespace Klyro.Core.Security;
 
+public sealed class SyntheticInputEventArgs : EventArgs
+{
+    public string InputKind { get; init; } = "Mouse";
+    public string Detail { get; init; } = string.Empty;
+    public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
+}
+
 /// <summary>
 /// Manages a dedicated-thread low-level Windows keyboard hook (WH_KEYBOARD_LL) to suppress
 /// all operating system and browser shortcut keys (Windows Key / Win+G, Alt+*, Ctrl+*,
@@ -15,10 +22,15 @@ namespace Klyro.Core.Security;
 public sealed class KeyboardHookManager : IDisposable
 {
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
     public const int WM_KEYDOWN = 0x0100;
     public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_SYSKEYUP = 0x0105;
+    public const int WM_MOUSEMOVE = 0x0200;
+    public const int WM_LBUTTONDOWN = 0x0201;
+    public const int WM_RBUTTONDOWN = 0x0204;
+    public const int WM_MBUTTONDOWN = 0x0207;
     private const uint WM_QUIT = 0x0012;
     private const uint PM_NOREMOVE = 0x0000;
 
@@ -76,16 +88,36 @@ public sealed class KeyboardHookManager : IDisposable
     public const uint VK_LAUNCH_APP1 = 0xB6;
     public const uint VK_LAUNCH_APP2 = 0xB7;
 
+    public const uint LLKHF_LOWER_IL_INJECTED = 0x02;
+    public const uint LLKHF_INJECTED = 0x10;
     public const uint LLKHF_ALTDOWN = 0x20;
     public const uint LLKHF_UP = 0x80;
 
-    private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    public const uint LLMHF_INJECTED = 0x01;
+    public const uint LLMHF_LOWER_IL_INJECTED = 0x02;
+
+    // Windows stamps 0xFF5157xx on dwExtraInfo when converting physical touchscreen/pen input to mouse events
+    private const ulong MI_WP_SIGNATURE = 0xFF515700UL;
+    private const ulong MI_WP_MASK = 0xFFFFFF00UL;
+
+    private delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct KBDLLHOOKSTRUCT
     {
         public uint vkCode;
         public uint scanCode;
+        public uint flags;
+        public uint time;
+        public UIntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public int x;
+        public int y;
+        public uint mouseData;
         public uint flags;
         public uint time;
         public UIntPtr dwExtraInfo;
@@ -110,7 +142,7 @@ public sealed class KeyboardHookManager : IDisposable
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelHookProc lpfn, IntPtr hMod, uint dwThreadId);
 
     [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -148,10 +180,16 @@ public sealed class KeyboardHookManager : IDisposable
 
     private static readonly object HookLifecycleLock = new();
     private static IntPtr _hookId = IntPtr.Zero;
-    private static LowLevelKeyboardProc? _proc;
+    private static IntPtr _mouseHookId = IntPtr.Zero;
+    private static LowLevelHookProc? _proc;
+    private static LowLevelHookProc? _mouseProc;
     private static KeyboardHookManager? _instance;
     private static Thread? _hookThread;
     private static volatile uint _hookThreadId;
+    private static volatile bool _enforceSyntheticInputGuard;
+    private static long _lastSyntheticNotifyTicks;
+    private static int _injectedMoveBurstCount;
+    private static long _injectedMoveWindowStartTicks;
 
     private static volatile bool _isLWinDown;
     private static volatile bool _isRWinDown;
@@ -168,9 +206,25 @@ public sealed class KeyboardHookManager : IDisposable
 
     public bool IsHookInstalled => _hookId != IntPtr.Zero && _hookThread != null && _hookThread.IsAlive;
 
+    /// <summary>
+    /// When enabled (active exam inside MainPage), blocks and reports software-injected remote mouse/keyboard
+    /// input (LLKHF_INJECTED / LLMHF_INJECTED) from ANY unknown remote-control tool while exempting physical
+    /// keyboards, USB mice, precision touchpads, and Windows touchscreen/pen synthesis.
+    /// </summary>
+    public bool EnforceSyntheticInputGuard
+    {
+        get => _enforceSyntheticInputGuard;
+        set
+        {
+            _enforceSyntheticInputGuard = value;
+            Interlocked.Exchange(ref _injectedMoveBurstCount, 0);
+        }
+    }
+
     public event EventHandler? ExitRequested;
     public event EventHandler? EmergencyForceExitRequested;
     public event EventHandler<string>? BlockedShortcutAttempted;
+    public event EventHandler<SyntheticInputEventArgs>? SyntheticInputDetected;
 
     public KeyboardHookManager()
     {
@@ -211,6 +265,7 @@ public sealed class KeyboardHookManager : IDisposable
                 int installError = 0;
 
                 _proc = HookCallback;
+                _mouseProc = MouseHookCallback;
                 _hookThread = new Thread(() =>
                 {
                     try
@@ -226,12 +281,20 @@ public sealed class KeyboardHookManager : IDisposable
                             installed = SetWindowsHookEx(WH_KEYBOARD_LL, _proc!, IntPtr.Zero, 0);
                         }
 
+                        IntPtr installedMouse = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc!, hModule, 0);
+                        if (installedMouse == IntPtr.Zero)
+                        {
+                            installedMouse = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc!, IntPtr.Zero, 0);
+                        }
+
                         _hookId = installed;
+                        _mouseHookId = installedMouse;
                         installError = installed == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
                     }
                     catch
                     {
                         _hookId = IntPtr.Zero;
+                        _mouseHookId = IntPtr.Zero;
                         installError = Marshal.GetLastWin32Error();
                     }
                     finally
@@ -241,11 +304,16 @@ public sealed class KeyboardHookManager : IDisposable
 
                     if (_hookId == IntPtr.Zero)
                     {
+                        IntPtr orphanMouse = Interlocked.Exchange(ref _mouseHookId, IntPtr.Zero);
+                        if (orphanMouse != IntPtr.Zero)
+                        {
+                            try { UnhookWindowsHookEx(orphanMouse); } catch { }
+                        }
                         _hookThreadId = 0;
                         return;
                     }
 
-                    // Dedicated pure Win32 message loop for instant (< 0.05ms) WH_KEYBOARD_LL dispatch
+                    // Dedicated pure Win32 message loop for instant (< 0.05ms) WH_KEYBOARD_LL + WH_MOUSE_LL dispatch
                     try
                     {
                         while (GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
@@ -261,6 +329,11 @@ public sealed class KeyboardHookManager : IDisposable
                         if (toUnhook != IntPtr.Zero)
                         {
                             try { UnhookWindowsHookEx(toUnhook); } catch { }
+                        }
+                        IntPtr toUnhookMouse = Interlocked.Exchange(ref _mouseHookId, IntPtr.Zero);
+                        if (toUnhookMouse != IntPtr.Zero)
+                        {
+                            try { UnhookWindowsHookEx(toUnhookMouse); } catch { }
                         }
                         _hookThreadId = 0;
                     }
@@ -348,10 +421,17 @@ public sealed class KeyboardHookManager : IDisposable
                 {
                     try { UnhookWindowsHookEx(remaining); } catch { }
                 }
+                IntPtr remainingMouse = Interlocked.Exchange(ref _mouseHookId, IntPtr.Zero);
+                if (remainingMouse != IntPtr.Zero)
+                {
+                    try { UnhookWindowsHookEx(remainingMouse); } catch { }
+                }
 
                 _hookThread = null;
                 _hookThreadId = 0;
                 _proc = null;
+                _mouseProc = null;
+                _enforceSyntheticInputGuard = false;
                 ResetModifierTracking();
 
                 if (restoreSystemSettings)
@@ -392,6 +472,17 @@ public sealed class KeyboardHookManager : IDisposable
             var kbd = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
             int msg = wParam.ToInt32();
             bool isKeyUp = (kbd.flags & LLKHF_UP) != 0 || msg == WM_KEYUP || msg == WM_SYSKEYUP;
+
+            // Layer 1: Universal Synthetic Remote-Keyboard Detection (LLKHF_INJECTED / LLKHF_LOWER_IL_INJECTED)
+            // Catches ANY unknown remote desktop tool (vivo Office Kit, custom RAT, auto-typer) on first injected key!
+            if (_enforceSyntheticInputGuard && IsSyntheticKeyboardInput(kbd.flags))
+            {
+                if (!isKeyUp && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN))
+                {
+                    NotifySyntheticInputAsync("Keyboard", $"Synthetic remote keyboard input blocked (LLKHF_INJECTED, vk=0x{kbd.vkCode:X2})");
+                }
+                return (IntPtr)1;
+            }
 
             // Update internal physical modifier tracking BEFORE evaluating rules.
             // Required because swallowed modifier keys do not update GetAsyncKeyState.
@@ -501,6 +592,96 @@ public sealed class KeyboardHookManager : IDisposable
         }
 
         return CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    private static IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && _enforceSyntheticInputGuard)
+        {
+            var ms = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+            if (IsSyntheticMouseInput(ms.flags, ms.dwExtraInfo))
+            {
+                int msg = wParam.ToInt32();
+                if (msg is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN)
+                {
+                    NotifySyntheticInputAsync("Mouse", "Synthetic remote mouse click blocked (LLMHF_INJECTED)");
+                    return (IntPtr)1;
+                }
+
+                if (msg == WM_MOUSEMOVE)
+                {
+                    long nowTicks = Environment.TickCount64;
+                    long winStart = Volatile.Read(ref _injectedMoveWindowStartTicks);
+                    if (nowTicks - winStart > 3000)
+                    {
+                        Volatile.Write(ref _injectedMoveWindowStartTicks, nowTicks);
+                        Interlocked.Exchange(ref _injectedMoveBurstCount, 1);
+                    }
+                    else if (Interlocked.Increment(ref _injectedMoveBurstCount) >= 3)
+                    {
+                        Interlocked.Exchange(ref _injectedMoveBurstCount, 0);
+                        NotifySyntheticInputAsync("Mouse", "Synthetic remote pointer control blocked (LLMHF_INJECTED)");
+                    }
+                    return (IntPtr)1;
+                }
+
+                return (IntPtr)1;
+            }
+        }
+
+        return CallNextHookEx(_mouseHookId, nCode, wParam, lParam);
+    }
+
+    /// <summary>
+    /// Returns true if a low-level keyboard event carries Windows' kernel-stamped synthetic injection flags.
+    /// Physical hardware keyboards never set LLKHF_INJECTED.
+    /// </summary>
+    public static bool IsSyntheticKeyboardInput(uint flags)
+    {
+        return (flags & (LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED)) != 0;
+    }
+
+    /// <summary>
+    /// Returns true if a low-level mouse event was software-injected (SendInput / mouse_event / remote control),
+    /// while explicitly exempting Windows' native physical touchscreen/pen-to-mouse synthesis (MI_WP_SIGNATURE).
+    /// </summary>
+    public static bool IsSyntheticMouseInput(uint flags, UIntPtr dwExtraInfo)
+    {
+        if ((flags & (LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED)) == 0)
+        {
+            return false;
+        }
+
+        ulong extra = dwExtraInfo.ToUInt64();
+        if ((extra & MI_WP_MASK) == MI_WP_SIGNATURE)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void NotifySyntheticInputAsync(string inputKind, string detail)
+    {
+        long nowMs = Environment.TickCount64;
+        long prevMs = Volatile.Read(ref _lastSyntheticNotifyTicks);
+        if (nowMs - prevMs < 2000) return;
+        if (Interlocked.CompareExchange(ref _lastSyntheticNotifyTicks, nowMs, prevMs) != prevMs) return;
+
+        var inst = _instance;
+        if (inst == null || inst.SyntheticInputDetected == null) return;
+
+        var args = new SyntheticInputEventArgs
+        {
+            InputKind = inputKind,
+            Detail = detail,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try { inst.SyntheticInputDetected?.Invoke(inst, args); } catch { }
+        });
     }
 
     private static string? ClassifyNotableShortcut(uint vkCode, bool isCtrlDown, bool isAltDown, bool isWinDown, bool isShiftDown)

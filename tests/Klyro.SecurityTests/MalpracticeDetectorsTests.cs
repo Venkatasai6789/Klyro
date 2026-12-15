@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Klyro.Core.Security;
 using Klyro.Core.Security.RemoteAccess;
 using Xunit;
 
@@ -312,6 +313,237 @@ public sealed class MalpracticeDetectorsTests
     {
         public List<WindowInfo> Windows { get; } = new();
         public IReadOnlyList<WindowInfo> GetTopLevelWindows() => Windows;
+    }
+
+    private sealed class MockDisplayAdapterProvider : IDisplayAdapterProvider
+    {
+        public List<DisplayAdapterDescriptor> Adapters { get; } = new();
+        public IReadOnlyList<DisplayAdapterDescriptor> GetActiveDisplayAdapters() => Adapters;
+    }
+
+    private sealed class MockNetworkProcessProvider : IActiveNetworkProcessProvider
+    {
+        public int CurrentSessionId { get; set; } = 6;
+        public List<ActiveNetworkProcessInfo> Processes { get; } = new();
+        public IReadOnlyList<ActiveNetworkProcessInfo> GetActiveNetworkProcesses() => Processes;
+    }
+
+    private sealed class MockGpuEncodeProvider : IGpuVideoEncodeProvider
+    {
+        public List<GpuVideoEncodeSample> Samples { get; set; } = new();
+        public IReadOnlyList<GpuVideoEncodeSample> CollectSamples() => Samples;
+    }
+
+    // ─── Phase A Layer 1: Universal Synthetic Remote-Input Detection ───
+
+    [Fact]
+    public void KeyboardHookManager_SyntheticKeyboardFlags_DetectsInjectedAndAllowsPhysical()
+    {
+        Assert.False(KeyboardHookManager.IsSyntheticKeyboardInput(0));
+        Assert.False(KeyboardHookManager.IsSyntheticKeyboardInput(KeyboardHookManager.LLKHF_UP));
+        Assert.True(KeyboardHookManager.IsSyntheticKeyboardInput(KeyboardHookManager.LLKHF_INJECTED));
+        Assert.True(KeyboardHookManager.IsSyntheticKeyboardInput(KeyboardHookManager.LLKHF_LOWER_IL_INJECTED));
+    }
+
+    [Fact]
+    public void KeyboardHookManager_SyntheticMouseFlags_DetectsRemoteInjectionAndExemptsTouchscreen()
+    {
+        // Physical mouse/touchpad
+        Assert.False(KeyboardHookManager.IsSyntheticMouseInput(0, UIntPtr.Zero));
+
+        // Remote control / SendInput mouse injection (e.g. vivo Office Kit, AnyDesk, Python script)
+        Assert.True(KeyboardHookManager.IsSyntheticMouseInput(KeyboardHookManager.LLMHF_INJECTED, UIntPtr.Zero));
+        Assert.True(KeyboardHookManager.IsSyntheticMouseInput(KeyboardHookManager.LLMHF_LOWER_IL_INJECTED, UIntPtr.Zero));
+
+        // Physical Windows touchscreen / pen synthesis carries MI_WP_SIGNATURE (0xFF5157xx) -> MUST NOT false-positive!
+        Assert.False(KeyboardHookManager.IsSyntheticMouseInput(KeyboardHookManager.LLMHF_INJECTED, new UIntPtr(0xFF515701UL)));
+        Assert.False(KeyboardHookManager.IsSyntheticMouseInput(KeyboardHookManager.LLMHF_INJECTED, new UIntPtr(0xFF515780UL)));
+    }
+
+    // ─── Phase A Layer 3: Universal GPU Hardware Video-Encoder Detection ───
+
+    [Fact]
+    public void GpuVideoEncodeDetector_IdleOverlayAndSingleSpike_ReturnsClear()
+    {
+        var provider = new MockGpuEncodeProvider
+        {
+            Samples = new() { new GpuVideoEncodeSample(18916, "NVIDIA Overlay", "VideoEncode", 0.0, 100_000) }
+        };
+        var detector = new GpuVideoEncodeDetector(provider);
+
+        // Idle 0% NVIDIA Overlay -> Clear
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+
+        // Single brief tick of unknown encoder -> still Clear (needs 2 consecutive active ticks)
+        provider.Samples = new() { new GpuVideoEncodeSample(9999, "unknown_rec", "VideoEncode", 8.5, 500_000) };
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+    }
+
+    [Fact]
+    public void GpuVideoEncodeDetector_SustainedUnknownRecorderOrAmdVideoCodec_ReturnsScreenRecordingViolation()
+    {
+        var provider = new MockGpuEncodeProvider
+        {
+            Samples = new() { new GpuVideoEncodeSample(9856, "unknown_stream_agent", "Video Codec 0", 12.4, 1_000_000) }
+        };
+        var detector = new GpuVideoEncodeDetector(provider);
+
+        // Tick 1: streak = 1 -> Clear
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+
+        // Tick 2: sustained encoding -> Confirmed ScreenRecording violation!
+        provider.Samples = new() { new GpuVideoEncodeSample(9856, "unknown_stream_agent", "Video Codec 0", 14.1, 2_500_000) };
+        var result = detector.Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.ConfirmedViolation, result.Decision);
+        Assert.Equal(DetectionCategory.ScreenRecording, result.Category);
+        Assert.Contains("unknown_stream_agent", result.Details);
+    }
+
+    [Fact]
+    public void GpuVideoEncodeDetector_WhitelistedBrowserOrSystem_ReturnsClear()
+    {
+        var provider = new MockGpuEncodeProvider
+        {
+            Samples = new()
+            {
+                new GpuVideoEncodeSample(2222, "msedgewebview2", "VideoEncode", 25.0, 5_000_000),
+                new GpuVideoEncodeSample(3333, "dwm", "Video Codec 0", 18.0, 5_000_000)
+            }
+        };
+        var detector = new GpuVideoEncodeDetector(provider);
+
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+        Assert.Equal(SecurityPolicyDecision.Clear, detector.Evaluate().Decision);
+    }
+
+    // ─── Phase A Layer 4: Expanded OEM Suites & Zero-Day Network Heuristic ───
+
+    [Theory]
+    [InlineData("v_remote_service")]
+    [InlineData("v_file_drag")]
+    [InlineData("todesk")]
+    [InlineData("sunloginclient")]
+    [InlineData("deskin")]
+    [InlineData("scrcpy")]
+    public void RemoteControlProcessDetector_OemAndRegionalRemoteSuitesInUserSession_ReturnsViolation(string processName)
+    {
+        var procMock = new MockProcessProvider
+        {
+            CurrentSessionId = 6,
+            Processes = { new RunningProcessInfo(9856, processName, "", 6, HasVisibleWindow: false) }
+        };
+
+        var result = new RemoteControlProcessDetector(procMock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.ConfirmedViolation, result.Decision);
+        Assert.Equal(DetectionCategory.RemoteControlSoftware, result.Category);
+        Assert.Contains(processName, result.DetectedProcesses);
+    }
+
+    [Theory]
+    [InlineData("GlideXRemoteService")]
+    [InlineData("v_remote_watch")]
+    public void RemoteControlProcessDetector_IdleSession0OemDaemon_ReturnsReviewRequiredNotBlocked(string daemonName)
+    {
+        var procMock = new MockProcessProvider
+        {
+            CurrentSessionId = 6,
+            Processes = { new RunningProcessInfo(44136, daemonName, "", 0, HasVisibleWindow: false) }
+        };
+
+        var result = new RemoteControlProcessDetector(procMock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.ReviewRequired, result.Decision);
+        Assert.False(result.IsViolation);
+    }
+
+    [Fact]
+    public void HeuristicRemoteProcessDetector_UnknownUserSessionAgentWithLiveSockets_ReturnsViolation()
+    {
+        var netMock = new MockNetworkProcessProvider
+        {
+            CurrentSessionId = 6,
+            Processes =
+            {
+                new ActiveNetworkProcessInfo(
+                    ProcessId: 9856,
+                    ProcessName: "acme_remote_agent",
+                    ExecutablePath: @"C:\Program Files\AcmeSuite\acme_remote_agent.exe",
+                    SessionId: 6,
+                    HasExternalTcp: true,
+                    HasActiveUdp: true)
+            }
+        };
+
+        var result = new HeuristicRemoteProcessDetector(netMock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.ConfirmedViolation, result.Decision);
+        Assert.Equal(DetectionCategory.RemoteControlSoftware, result.Category);
+        Assert.Contains("acme_remote_agent", result.Details);
+    }
+
+    [Fact]
+    public void HeuristicRemoteProcessDetector_Session0DaemonOrBenignBrowser_ReturnsClear()
+    {
+        var netMock = new MockNetworkProcessProvider
+        {
+            CurrentSessionId = 6,
+            Processes =
+            {
+                new ActiveNetworkProcessInfo(44136, "GlideXRemoteService", null, 0, true, false),
+                new ActiveNetworkProcessInfo(20988, "msedge", @"C:\Program Files (x86)\Microsoft\Edge\msedge.exe", 6, true, true),
+                new ActiveNetworkProcessInfo(10001, "acme_remote_idle", null, 6, false, false)
+            }
+        };
+
+        var result = new HeuristicRemoteProcessDetector(netMock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.Clear, result.Decision);
+        Assert.False(result.IsViolation);
+    }
+
+    // ─── Phase A Layer 5: Software Virtual / Indirect Display Driver (IDD) Detection ───
+
+    [Fact]
+    public void VirtualDisplayDetector_PhysicalGpusOnly_ReturnsClear()
+    {
+        var mock = new MockDisplayAdapterProvider
+        {
+            Adapters =
+            {
+                new DisplayAdapterDescriptor(@"\\.\DISPLAY1", "AMD Radeon(TM) Graphics", @"PCI\VEN_1002&DEV_13C0", true),
+                new DisplayAdapterDescriptor(@"\\.\DISPLAY2", "NVIDIA GeForce RTX 5060 Laptop GPU", @"PCI\VEN_10DE&DEV_2D59", true)
+            }
+        };
+
+        var result = new VirtualDisplayDetector(mock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.Clear, result.Decision);
+        Assert.False(result.IsViolation);
+    }
+
+    [Theory]
+    [InlineData("Parsec Virtual Display Adapter", @"ROOT\DISPLAY\0000")]
+    [InlineData("spacedesk Graphics Adapter", @"SWD\DRIVER\SPACEDESK")]
+    [InlineData("Virtual Display Driver (IddCx)", @"ROOT\DISPLAY\IDDCX")]
+    public void VirtualDisplayDetector_SoftwareVirtualDisplayDriver_ReturnsDualScreenViolation(string deviceString, string deviceId)
+    {
+        var mock = new MockDisplayAdapterProvider
+        {
+            Adapters =
+            {
+                new DisplayAdapterDescriptor(@"\\.\DISPLAY1", "AMD Radeon(TM) Graphics", @"PCI\VEN_1002", true),
+                new DisplayAdapterDescriptor(@"\\.\DISPLAY2", deviceString, deviceId, true)
+            }
+        };
+
+        var result = new VirtualDisplayDetector(mock).Evaluate();
+
+        Assert.Equal(SecurityPolicyDecision.ConfirmedViolation, result.Decision);
+        Assert.Equal(DetectionCategory.DualScreen, result.Category);
+        Assert.Contains(deviceString, result.Details);
     }
 
     [Fact]

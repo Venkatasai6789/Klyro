@@ -3003,6 +3003,17 @@ public sealed partial class MainPage : Page
     {
         FirebaseIncidentEvidenceService.Shared.SetExamCaptureArmed(true);
         StartClipboardInjectionMonitor();
+
+        // Layer 1: Arm universal synthetic remote-input detector (LLKHF_INJECTED / LLMHF_INJECTED)
+        if (_keyboardHook != null)
+        {
+            _keyboardHook.SyntheticInputDetected -= OnSyntheticRemoteInputDetected;
+            _keyboardHook.SyntheticInputDetected += OnSyntheticRemoteInputDetected;
+            _keyboardHook.EnforceSyntheticInputGuard = true;
+        }
+
+        // Layer 2: Ensure DWM WDA_EXCLUDEFROMCAPTURE content shield is active during the exam
+        MainWindow.CurrentInstance?.SetCaptureShield(true);
     }
 
     private void DisarmExamEvidenceMonitoring()
@@ -3014,7 +3025,9 @@ public sealed partial class MainPage : Page
         {
             if (_keyboardHook != null)
             {
+                _keyboardHook.EnforceSyntheticInputGuard = false;
                 _keyboardHook.BlockedShortcutAttempted -= OnBlockedShortcutAttempted;
+                _keyboardHook.SyntheticInputDetected -= OnSyntheticRemoteInputDetected;
             }
         }
         catch { }
@@ -3024,6 +3037,7 @@ public sealed partial class MainPage : Page
             if (MainWindow.CurrentInstance != null)
             {
                 MainWindow.CurrentInstance.ExternalFocusLost -= OnExternalFocusLost;
+                MainWindow.CurrentInstance.SetCaptureShield(false);
             }
         }
         catch { }
@@ -3173,6 +3187,24 @@ public sealed partial class MainPage : Page
         }
     }
 
+    private void OnSyntheticRemoteInputDetected(object? sender, SyntheticInputEventArgs e)
+    {
+        if (!FirebaseIncidentEvidenceService.Shared.IsExamCaptureArmed || IsAuthorizedToExit) return;
+
+        var syntheticViolation = new RemoteAccessDetectionResult
+        {
+            Decision = SecurityPolicyDecision.ConfirmedViolation,
+            Category = DetectionCategory.RemoteControlSoftware,
+            Classification = EvidenceClassification.ActiveProcess,
+            ClientName = $"Synthetic {e.InputKind} Input",
+            Details = $"{e.Detail}. Unauthorized remote control or automated input detected on this workstation.",
+            DetectedProcesses = new[] { $"Synthetic{e.InputKind}Input" },
+            Timestamp = e.Timestamp
+        };
+
+        _ = HandleRuntimeViolationProofFirstAsync(syntheticViolation);
+    }
+
     private void OnExternalFocusLost(object? sender, ExternalFocusLostEventArgs e)
     {
         if (!FirebaseIncidentEvidenceService.Shared.IsExamCaptureArmed || IsAuthorizedToExit) return;
@@ -3204,7 +3236,8 @@ public sealed partial class MainPage : Page
             CapturedEvidenceFrame? capturedFrame = null;
             if (FirebaseIncidentEvidenceService.Shared.CanCaptureNow(malpracticeCategory))
             {
-                capturedFrame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync().ConfigureAwait(false);
+                IntPtr shieldHwnd = MainWindow.CurrentInstance?.WindowHandle ?? IntPtr.Zero;
+                capturedFrame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync(shieldHwnd).ConfigureAwait(false);
             }
 
             // 2. Immediately enforce Klyro's existing active-exam restriction hold (without mentioning screenshots)
@@ -3266,7 +3299,8 @@ public sealed partial class MainPage : Page
             if (!FirebaseIncidentEvidenceService.Shared.CanCaptureNow(malpracticeCategory))
                 return;
 
-            var frame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync().ConfigureAwait(false);
+            IntPtr shieldHwnd = MainWindow.CurrentInstance?.WindowHandle ?? IntPtr.Zero;
+            var frame = await DesktopScreenCaptureService.CaptureAllDisplaysAsync(shieldHwnd).ConfigureAwait(false);
             if (frame == null) return;
 
             var request = new IncidentEvidenceRequest
