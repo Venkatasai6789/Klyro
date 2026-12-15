@@ -21,6 +21,8 @@ credentials.*.json
 client_secret*.json
 oauth.local.json
 config/oauth.local.json
+config/*.local.json
+*.local.json
 google-services.json
 secrets.json
 appsettings.*.user.json
@@ -46,9 +48,10 @@ onboarding_state.json
 theme_preference.json
 theme_preference.json.tmp
 session_recovery.json
-auth_session.dat
-auth_session.dat.tmp
+auth_session*
 boot.log
+crash.log
+system_lockdown_backup.json
 **/Profiles/
 **/AvatarCache/
 **/EBWebView/
@@ -138,8 +141,10 @@ desktop.ini
 ._*
 
 # -----------------------------------------------------------------------------
-# 8. Node.js, Vite & TypeScript (admin/)
+# 8. Node.js, Vite, TypeScript & Local Admin App
 # -----------------------------------------------------------------------------
+Klyro_Admin/
+Klyro_Admin/**
 node_modules/
 *.tsbuildinfo
 .vite/

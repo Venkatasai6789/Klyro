@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.0] - 2026-12-15
+
+### Added
+- **Single-Step Firebase SSO, Strict Enrollment Gate & Remote Control**:
+  - Added single-step Google OAuth to Firebase token exchange (`FirebaseAuthSessionService`, `FirebaseAuthSession`) supporting extended 3-hour exam sessions with silent background token refresh.
+  - Added a strict preflight pre-enrollment gate verifying candidate email authorization against Realtime Database before launching the exam workspace.
+  - Added rotating 6-digit TOTP exit PIN verification (`TotpExitPinService`) and real-time remote exit command handling from the invigilator console.
+- **Dynamic Allowed Origins & Live Mid-Exam Hot-Swap**:
+  - Added `AllowedOriginCatalog` and preflight RTDB synchronization with offline/slow-network resilience so authorized exam origins (e.g., LeetCode, CodeChef, HackerRank, and custom exam rules) load cleanly into the home screen tiles and `AllowlistManager`.
+  - Enabled live mid-exam origin allowlist updates in `MainPage` without requiring a browser restart.
+- **Proof-First Forensic Screenshot & Malpractice Detection Engine**:
+  - Added `DesktopScreenCaptureService` and `FirebaseIncidentEvidenceService` to capture forensic proof screenshots directly to Firestore upon active malpractice triggers.
+  - Added `VirtualMachineDetector`, `DisplayMonitorDetector`, and `StealthOverlayDetector` to detect VMs, dual monitors, and suspicious overlay windows, alongside UWP window visibility safeguards.
+- **Phase A 5-Layer Anti-Remote & Anti-Recording Defense Stack**:
+  - Added `GpuVideoEncodeDetector`, `NetworkSocketProcessDetector`, and `VirtualDisplayDetector` to detect hardware video encoders, active remote-control/streaming sockets, and virtual display adapters across Windows/Intel/AMD/NVIDIA setups.
+  - Strengthened `KeyboardHookManager`, `SecurityPolicyEvaluator`, and display capture protection (`MainWindow`).
+- **Pre-Exam Workspace Cleanup & 5-Tier OS Safety Armor**:
+  - Added `WorkspaceCleanupService`, `ProcessSafetyClassifier`, `WorkspaceCleanupModels`, and `AppIconExtractor` to classify running user/prohibited apps while strictly protecting critical Windows OS processes.
+  - Added a 2-column app-logo cleanup prompt and auto-clean experience inside `LaunchPage` before starting preflight checks.
+
+### Changed
+- Expanded automated Release test suite coverage across Unit (`135`), Security (`229`), Network (`51`), Recovery (`18`), and Installer (`11`) projects to **444 passing tests**.
+- Updated application manifests, `Klyro.Installer` defaults, `build-release.ps1`, `build-installer-x64.ps1`, and `README.md` to **v2.1.0**.
+- Removed legacy tracked `admin/` web files and excluded `Klyro_Admin/`, local configs, runtime state, and credentials in `.gitignore`.
+
+---
+
 ## [2.0.0] - 2026-12-14
 
 ### Added

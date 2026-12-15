@@ -64,7 +64,7 @@ public class InstallOptions
         }
         catch { }
 
-        return "2.0.0";
+        return "2.1.0";
     }
 
     public static string GetArchitectureLabel()

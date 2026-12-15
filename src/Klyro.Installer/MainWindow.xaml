@@ -42,7 +42,7 @@
                         <Image Source="Assets/Klyro_Logo.png" Width="20" Height="20" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" />
                         <TextBlock Text="Klyro Setup" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <Border Background="#131B2E" BorderBrush="#253554" BorderThickness="1" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="lblVersionBadge" Text="v2.0.0 (x64)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentGlowBrush}" />
+                            <TextBlock x:Name="lblVersionBadge" Text="v2.1.0 (x64)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentGlowBrush}" />
                         </Border>
                     </StackPanel>
 

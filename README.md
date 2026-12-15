@@ -6,8 +6,8 @@
 
 **Enterprise-Grade, Resilient Windows Kiosk Browser Engineered for High-Stakes Coding Examinations**
 
-[![GitHub Release](https://img.shields.io/badge/Release-v2.0.0-2B61CF?logo=github)](https://github.com/Venkatasai6789/Klyro/releases)
-[![Tests Passing](https://img.shields.io/badge/Tests-368%20Passed-10B981?style=flat&logo=checkmarx)](https://github.com/Venkatasai6789/Klyro)
+[![GitHub Release](https://img.shields.io/badge/Release-v2.1.0-2B61CF?logo=github)](https://github.com/Venkatasai6789/Klyro/releases)
+[![Tests Passing](https://img.shields.io/badge/Tests-444%20Passed-10B981?style=flat&logo=checkmarx)](https://github.com/Venkatasai6789/Klyro)
 [![Framework](https://img.shields.io/badge/.NET-8.0%20LTS-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![UI Framework](https://img.shields.io/badge/UI-WinUI%203%20%7C%20Windows%20App%20SDK-0078D4?logo=windows)](https://learn.microsoft.com/en-us/windows/apps/winui/winui3/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D7?logo=windows11)](https://www.microsoft.com/windows)
@@ -43,12 +43,12 @@ Traditional lockdown browsers often crash, wipe written student source code, or 
 ### 📦 Recommended: Standalone Windows Setup Installer
 Download the official single-file installer executable directly via GitHub Releases:
 
-💿 **[Download Klyro Setup Installer (`Klyro-Setup-v2.0.0-win-x64.exe`)](https://github.com/Venkatasai6789/Klyro/releases/latest)**
+💿 **[Download Klyro Setup Installer (`Klyro-Setup-v2.1.0-win-x64.exe`)](https://github.com/Venkatasai6789/Klyro/releases/latest)**
 
 - **Single Self-Contained Executable**: Zero archive extraction or manual copying required. Simply run the installer executable to start the 4-step guided setup wizard.
 - **Embedded Application Payload**: Full secure browser engine, assets, and runtime dependencies bundled inside the single `.exe`.
 - **SHA-256 Checksum**: Cryptographically verifiable against supply-chain tampering.
-- **Portable ZIP Alternative**: `Klyro-v2.0.0-win-x64.zip` is also provided for portable lab deployments.
+- **Portable ZIP Alternative**: `Klyro-v2.1.0-win-x64.zip` is also provided for portable lab deployments.
 
 ---
 
@@ -269,7 +269,7 @@ cd Klyro
 ```
 
 ### 2. Run Test Suite
-Execute the 368 automated tests across unit, security, network, recovery, and installer domains:
+Execute the 444 automated tests across unit, security, network, recovery, and installer domains:
 ```powershell
 dotnet test
 ```
@@ -277,13 +277,13 @@ dotnet test
 ### 3. Build & Package Standalone Release
 Run the automated release packaging script:
 ```powershell
-.\build-release.ps1 -Version "2.0.0"
+.\build-release.ps1 -Version "2.1.0"
 ```
 The script will run the full test suite, compile the self-contained WinUI 3 binaries, and generate:
-- `dist/Klyro-Setup-v2.0.0-win-x64.exe` (Single-file standalone installer)
-- `dist/Klyro-Setup-v2.0.0-win-x64.exe.sha256`
-- `dist/Klyro-v2.0.0-win-x64.zip` (Portable lab archive)
-- `dist/Klyro-v2.0.0-win-x64.zip.sha256`
+- `dist/Klyro-Setup-v2.1.0-win-x64.exe` (Single-file standalone installer)
+- `dist/Klyro-Setup-v2.1.0-win-x64.exe.sha256`
+- `dist/Klyro-v2.1.0-win-x64.zip` (Portable lab archive)
+- `dist/Klyro-v2.1.0-win-x64.zip.sha256`
 
 ---
 
